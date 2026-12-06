@@ -7,6 +7,9 @@ package core
 import (
 	"context"
 	"database/sql"
+	"net/netip"
+	"sync"
+	"time"
 
 	pb "github.com/NVIDIA/infra-controller/rest-api/proto/core/gen/v1"
 )
@@ -16,6 +19,29 @@ type Config struct {
 	// RackProfiles holds the configured rack profile ids, the keys of
 	// `[rack_profiles.<ID>]` in Core's TOML config.
 	RackProfiles map[string]struct{}
+
+	// NtpServers is `ntp_servers`, returned in every DhcpRecord.
+	NtpServers []netip.Addr
+	// RetainedBootInterfaceWindow is `retained_boot_interface_window`: how
+	// long a retained boot interface id stays usable. nil keeps it forever.
+	RetainedBootInterfaceWindow *time.Duration
+	// AdminLockAdmissionPermits is `admin_lock_admission_permits`. nil falls
+	// back to the ADMIN_LOCK_ADMISSION environment variable, then to 16.
+	AdminLockAdmissionPermits *int
+	// EwethersEnabled is `is_ewethers_enabled()`. The DPA DHCP path it turns
+	// on is not ported and answers Unimplemented.
+	EwethersEnabled bool
+	// HostNamingStrategy is `host_naming_strategy`. Only "" and "ip_address"
+	// (Core's default) are ported.
+	HostNamingStrategy string
+
+	// ExternalAPIURL, ExternalPxeURL and ExternalStaticPxeURL are
+	// `external_api_url`, `external_pxe_url` and `external_static_pxe_url`:
+	// the URL overrides GetPxeInstructions returns to clients on the
+	// static-assignments segment.
+	ExternalAPIURL       *string
+	ExternalPxeURL       *string
+	ExternalStaticPxeURL *string
 }
 
 // DefaultRackProfileIDs are the profile ids in the shipped helm config
@@ -45,6 +71,10 @@ type Server struct {
 	pb.UnimplementedForgeServer
 	db  *sql.DB
 	cfg Config
+
+	// admin-lock admission gate (dhcp.go), built on first use.
+	admissionOnce sync.Once
+	admission     chan struct{}
 }
 
 // New returns a Server on an open pool whose schema is already migrated.

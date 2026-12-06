@@ -1,0 +1,1996 @@
+[
+ {
+  "type": "HostReprovisionState",
+  "source": "crates/api-model/src/machine/mod.rs:4323",
+  "json": {
+   "waitingforscoutupgrade": {
+    "upgrade_task_id": "legacy-task",
+    "firmware_type": "bmc",
+    "final_version": "1.2.3",
+    "started_at": "2026-10-28T12:00:00Z",
+    "deadline": "2026-10-28T13:00:00Z",
+    "task_json": "{}",
+    "result": null
+   }
+  },
+  "json_derived": false,
+  "note": "legacy: delivered_at and power_drains_needed absent -> None; round-trips"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4355",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {}
+   }
+  },
+  "display": "DPUDiscovering/Unknown",
+  "json_derived": true,
+  "note": "Rust value DpuDiscoveringState{states: HashMap::new()}; dpu_state_string => 'Unknown DPU'"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4363",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {}
+   }
+  },
+  "display": "DPUInitializing/Unknown",
+  "json_derived": true,
+  "note": "empty DPU map; dpu_state_string => 'DPUInitializing/Unknown DPU'"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4371",
+  "json": {
+   "state": "dpureprovision",
+   "dpu_states": {
+    "states": {}
+   }
+  },
+  "display": "Reprovisioning/Unknown",
+  "json_derived": true,
+  "note": "empty DPU map; dpu_state_string => 'Reprovisioning/Unknown DPU'"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4375",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "dpureprovision",
+    "dpu_states": {
+     "states": {}
+    }
+   }
+  },
+  "display": "Assigned/Reprovision/Unknown",
+  "json_derived": true,
+  "note": "empty DPU map; dpu_state_string => 'Assigned/Reprovision/Unknown DPU'"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4752",
+  "json": {
+   "state": "unlockhost"
+  },
+  "json_derived": false,
+  "note": "default: unlock_host_state -> DisableLockdown"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4758",
+  "json": {
+   "state": "configurebios"
+  },
+  "json_derived": false,
+  "note": "default: retry_count -> 0"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4764",
+  "json": {
+   "state": "pollingbiossetup"
+  },
+  "json_derived": false,
+  "note": "default: retry_count -> 0"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4770",
+  "json": {
+   "state": "lockhost"
+  },
+  "json_derived": false,
+  "note": "default: post_lock_action None, recovery None"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4777",
+  "json": {
+   "state": "lockhost",
+   "terminal_failure": {
+    "kind": "convergence",
+    "failure": "stopped"
+   }
+  },
+  "json_derived": false,
+  "note": "field post_lock_action is persisted as 'terminal_failure'"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4792",
+  "json": {
+   "state": "restorefulllockdown",
+   "post_lock_action": null,
+   "stage": "poll_status"
+  },
+  "json_derived": false,
+  "note": "legacy: recovery absent -> None; stage is snake_case; post_lock_action NOT renamed here"
+ },
+ {
+  "type": "ReadyBootConfigState",
+  "source": "crates/api-model/src/machine/mod.rs:4895",
+  "json": {
+   "state": "lockhost",
+   "terminal_failure": {
+    "kind": "return_to_prepare"
+   }
+  },
+  "json_derived": false,
+  "note": "asserted serde_json::to_value output of LockHost{post_lock_action: Some(ReturnToPrepare), recovery: None}"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4907",
+  "json": {
+   "state": "configureastra"
+  },
+  "json_derived": false,
+  "note": "legacy unit-shaped -> configure_astra_state defaults to EnableNics"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4912",
+  "json": {
+   "state": "configureastra",
+   "configure_astra_state": {
+    "state": "enablenics"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4918",
+  "json": {
+   "state": "configureastra",
+   "configure_astra_state": {
+    "state": "waitingforpowercycle"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4932",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "reset"
+   }
+  },
+  "json_derived": false,
+  "note": "wire built by test as json!({state:maintenance, operation:<input>}); -> Reset{graceful:false}, request None; operation re-serializes as {\"operation\":\"reset\"}"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4940",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "reset",
+    "graceful": false
+   }
+  },
+  "json_derived": false,
+  "reserialized_json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "reset"
+   }
+  },
+  "note": "-> Reset{graceful:false}; operation RE-SERIALIZES WITHOUT graceful (skip_serializing_if false)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4948",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "reset",
+    "graceful": true
+   }
+  },
+  "json_derived": false,
+  "note": "-> Reset{graceful:true}; operation re-serializes identically"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:4956",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "reboot"
+   }
+  },
+  "json_derived": false,
+  "note": "-> Reboot; request None"
+ },
+ {
+  "type": "FailureDetails",
+  "source": "crates/api-model/src/machine/mod.rs:5633",
+  "json": {
+   "cause": "noerror",
+   "source": "noerror",
+   "failed_at": "2023-07-31T11:26:18.261228950Z"
+  },
+  "json_derived": false,
+  "note": "NoError/NoError"
+ },
+ {
+  "type": "FailureDetails",
+  "source": "crates/api-model/src/machine/mod.rs:5641",
+  "json": {
+   "cause": {
+    "nvmecleanfailed": {
+     "err": "error1"
+    }
+   },
+   "source": "noerror",
+   "failed_at": "2023-07-31T11:26:18.261228950Z"
+  },
+  "json_derived": false,
+  "note": "cause externally tagged"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5669",
+  "json": {
+   "state": "dpureprovision",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": "firmwareupgrade"
+    }
+   }
+  },
+  "display": "Reprovisioning/FirmwareUpgrade",
+  "json_derived": false,
+  "note": "ReprovisionState is externally tagged; unit variant is a bare string"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5683",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "dpureprovision",
+    "dpu_states": {
+     "states": {
+      "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": "firmwareupgrade"
+     }
+    }
+   }
+  },
+  "display": "Assigned/Reprovision/FirmwareUpgrade",
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5713",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "bootingwithdiscoveryimage"
+   }
+  },
+  "json_derived": false,
+  "note": "default: retry -> {count:0}"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5721",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "bootingwithdiscoveryimage",
+    "retry": {
+     "count": 10
+    }
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5729",
+  "json": {
+   "state": "dpureprovision",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "configurehostboot": {
+       "retry_count": 2
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5740",
+  "json": {
+   "state": "dpureprovision",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "unlockhostforbootrepair": {}
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "default: unlock_host_state -> DisableLockdown"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5753",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "pollingbiossetup"
+   }
+  },
+  "json_derived": false,
+  "note": "default: retry_count -> 0"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5759",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "pollingbiossetup",
+    "retry_count": 2
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5765",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "hostplatformconfiguration",
+    "platform_config_state": {
+     "state": "pollingbiossetup"
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "legacy: retry_count default 0"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:5774",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "waitingforlockdown",
+    "lockdown_info": {
+     "state": "setlockdown",
+     "mode": "enable"
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "LockdownInfo.state is a bare lowercase string, not a tagged object"
+ },
+ {
+  "type": "MachineLastRebootRequested",
+  "source": "crates/api-model/src/machine/mod.rs:5788",
+  "json": {
+   "time": "2023-07-31T11:26:18.261228950+00:00",
+   "mode": "Reboot"
+  },
+  "json_derived": false,
+  "note": "mode is PascalCase"
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5815",
+  "json": {
+   "dpfstate": "provisioning"
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5819",
+  "json": {
+   "dpfstate": "waitingforready"
+  },
+  "json_derived": false,
+  "note": "default: phase_detail None"
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5826",
+  "json": {
+   "dpfstate": "waitingforready",
+   "phase_detail": "some-detail"
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5837",
+  "json": {
+   "dpfstate": "deviceready"
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5841",
+  "json": {
+   "dpfstate": "reprovisioning"
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5845",
+  "json": {
+   "dpfstate": "somethingold"
+  },
+  "json_derived": false,
+  "note": "unknown tag -> DpfState::Unknown (#[serde(other)]); Unknown round-trips to Unknown"
+ },
+ {
+  "type": "DpfState",
+  "source": "crates/api-model/src/machine/mod.rs:5849",
+  "json": {
+   "dpfstate": "bogus",
+   "extra": "field"
+  },
+  "json_derived": false,
+  "note": "unknown tag with extra field -> DpfState::Unknown"
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5866",
+  "json": {
+   "state": "factoryresetbmc"
+  },
+  "json_derived": false,
+  "note": "default: reset_state -> CheckPreconditions"
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5877",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "checkpreconditions"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5888",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "suppressexploration"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5899",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "resettodefaults"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5910",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "waitforbmc"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5921",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "restorecredentials",
+    "retry_count": 5
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5932",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "restorecredentials"
+   }
+  },
+  "json_derived": false,
+  "note": "default: retry_count -> 0"
+ },
+ {
+  "type": "HostPlatformConfigurationState",
+  "source": "crates/api-model/src/machine/mod.rs:5943",
+  "json": {
+   "state": "factoryresetbmc",
+   "reset_state": {
+    "state": "removesuppression"
+   }
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:6490",
+  "json": {
+   "state": "rotatingbmc"
+  },
+  "display": "RotatingBmc",
+  "json_derived": false,
+  "note": "default: retry_count 0, dpf_rotation None"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:6498",
+  "json": {
+   "state": "rotatingbmc",
+   "retry_count": 4
+  },
+  "display": "RotatingBmc",
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:6542",
+  "json": {
+   "state": "rotatingniclockdown"
+  },
+  "display": "RotatingNicLockdown",
+  "json_derived": false,
+  "note": "unit variant"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-model/src/machine/mod.rs:6581",
+  "json": {
+   "state": "nicfirmwareupdating",
+   "operation": {
+    "operation_id": "nic-workflow",
+    "purpose": {
+     "Baseline": {
+      "continuation": "Ready"
+     }
+    },
+    "targets": [
+     {
+      "selector": {
+       "BaseMac": "02:00:00:00:00:01"
+      },
+      "pci_name": "0000:01:00.0",
+      "resolution": {
+       "scope": "Site",
+       "profile_id": "baseline",
+       "profile_version": "V1-T0",
+       "entry": {
+        "firmware": {
+         "part_number": "test-card",
+         "psid": "test-psid",
+         "version": "1.2.3"
+        },
+        "image": {
+         "url": "https://firmware.example.test/image.bin",
+         "sha256": "abababababababababababababababababababababababababababababababab"
+        },
+        "device_config": null,
+        "approach": "Scout"
+       }
+      },
+      "original_lockdown": "Unlocked",
+      "supervisor_instance_id": "helper-a",
+      "receipt": {
+       "operation_id": "nic-workflow",
+       "state": "Running",
+       "phase": "Burn",
+       "report": {
+        "flashed": false,
+        "reset": null,
+        "verified_image": null,
+        "verified_version": null,
+        "observed_version": null,
+        "expected_version": "1.2.3"
+       },
+       "diagnostic": null
+      },
+      "diagnostic": "supervisor unavailable",
+      "delivery_error_code": "Unavailable"
+     }
+    ],
+    "options": {
+     "verify_image": false,
+     "verify_version": false,
+     "activation": "HostReboot"
+    },
+    "phase": {
+     "UpdatingFirmware": {
+      "target_index": 0
+     }
+    },
+    "lockdown": {
+     "step": "Observe",
+     "result": null
+    }
+   }
+  },
+  "display": "NicFirmwareUpdating/UpdatingFirmware",
+  "json_derived": false,
+  "note": "json! literal; sha256 is the Rust expression \"ab\".repeat(32) evaluated; Rust asserts decode AND to_value(parsed)==wire (exact round-trip incl. nulls); nested operation uses PascalCase tags; dpu_state_string gives the same label"
+ },
+ {
+  "type": "HostProfile",
+  "source": "crates/api-model/src/machine/mod.rs:6934",
+  "json": {
+   "disable_lockdown": true,
+   "retain_hbn_config_on_boot": false
+  },
+  "json_derived": false,
+  "note": "exact serde_json::to_string output"
+ },
+ {
+  "type": "HostProfile",
+  "source": "crates/api-model/src/machine/mod.rs:6947",
+  "json": {
+   "disable_lockdown": false,
+   "retain_hbn_config_on_boot": false
+  },
+  "json_derived": false,
+  "note": "exact serde_json::to_string output"
+ },
+ {
+  "type": "HostProfile",
+  "source": "crates/api-model/src/machine/mod.rs:6960",
+  "json": {
+   "disable_lockdown": false,
+   "retain_hbn_config_on_boot": true
+  },
+  "json_derived": false,
+  "note": "exact serde_json::to_string output"
+ },
+ {
+  "type": "HostProfile",
+  "source": "crates/api-model/src/machine/mod.rs:6972",
+  "json": {
+   "disable_lockdown": false
+  },
+  "json_derived": false,
+  "note": "DB column default; retain_hbn_config_on_boot absent -> false"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:36",
+  "json": {
+   "state": "created"
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:38",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpudiscoverystate": "initializing"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:39",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpudiscoverystate": "configuring"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:40",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpudiscoverystate": "enablershim"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:41",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "count": 0,
+      "dpudiscoverystate": "enablesecureboot",
+      "enable_secure_boot_state": {
+       "disablesecurebootstate": "checksecurebootstatus"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:42",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "count": 0,
+      "dpudiscoverystate": "enablesecureboot",
+      "enable_secure_boot_state": {
+       "disablesecurebootstate": "setsecureboot"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:43",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "count": 0,
+      "dpudiscoverystate": "enablesecureboot",
+      "enable_secure_boot_state": {
+       "disablesecurebootstate": "rebootdpu",
+       "reboot_count": 0
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:44",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "count": 0,
+      "dpudiscoverystate": "enablesecureboot",
+      "enable_secure_boot_state": {
+       "disablesecurebootstate": "rebootdpu",
+       "reboot_count": 1
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:45",
+  "json": {
+   "state": "dpudiscoveringstate",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "count": 1,
+      "dpudiscoverystate": "enablesecureboot",
+      "enable_secure_boot_state": {
+       "disablesecurebootstate": "checksecurebootstatus"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:46",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "installdpuos",
+      "substate": {
+       "installdpuosstate": "installingbfb"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:47",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "installdpuos",
+      "substate": {
+       "installdpuosstate": "waitforinstallcomplete",
+       "progress": "0",
+       "task_id": "0"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:48",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "init"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:49",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "waitingforplatformpowercycle",
+      "substate": {
+       "state": "off"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:50",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "waitingforplatformpoweroff"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:51",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "waitingforplatformpowercycle",
+      "substate": {
+       "state": "on"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:52",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "waitingforplatformconfiguration"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:53",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "pollingbiossetup"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:54",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "waitingfornetworkconfig"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON for a real ingestion run; DPU-id map key is runtime `&dpu_machine_id_string` in the Rust source, substituted here with the DPU id used by mod.rs tests"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:55",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "enableipmioverlan"
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:56",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "waitingforplatformconfiguration",
+    "retry_count": 0
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:57",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "waitingforbiosjob",
+    "bios_config_info": {
+     "bios_config_state": {
+      "state": "reboothost"
+     },
+     "retry_count": 0
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:58",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "pollingbiossetup",
+    "retry_count": 0
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:59",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "setbootorder",
+    "set_boot_order_info": {
+     "retry_count": 0,
+     "set_boot_order_state": {
+      "state": "setbootorder"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:60",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "setbootorder",
+    "set_boot_order_info": {
+     "retry_count": 0,
+     "set_boot_order_state": {
+      "state": "checkbootorder"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:61",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "measuring",
+    "measuring_state": "waitingformeasurements"
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:62",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "spdmmeasuring",
+    "spdm_measuring_state": "triggermeasurements"
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:63",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "waitingfordiscovery"
+   }
+  },
+  "json_derived": false,
+  "note": "asserted machine_state_history JSON (Rust-produced, compared as serde_json::Value)"
+ },
+ {
+  "type": "MachineStateHistoryRaw",
+  "source": "crates/api-core/src/tests/machine_history.rs:251",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "nolongerarealstate"
+   }
+  },
+  "json_derived": false,
+  "note": "old/unknown nested state inserted into machine_state_history; Rust asserts history read returns it verbatim as a string (history rows are NOT decoded into ManagedHostState); it would not decode as ManagedHostState"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_history.rs:278",
+  "json": {
+   "state": "ready"
+  },
+  "json_derived": false,
+  "note": "history row preceding the injected unknown state"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-web/src/filters.rs:800",
+  "json": {
+   "state": "dpureprovision",
+   "dpu_states": {
+    "states": {
+     "fm100ds60gqhm763jb1tdpv4orrig5b5eqfr8p8i3iv5i1dja5p8jc144m0": {
+      "dpfstates": {
+       "substate": {
+        "dpfstate": "waitingforready",
+        "phase_detail": "DpuClusterConfig"
+       }
+      }
+     },
+     "fm100dsvt9g1b3si4njfseurqcm5an22lvjjpoi4sb6qq76q1g7di7mt3s0": {
+      "dpfstates": {
+       "substate": {
+        "dpfstate": "waitingforready",
+        "phase_detail": "DpuClusterConfig"
+       }
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "concat!() of raw strings; api-web state_prefix (first '/'-segment of Display) asserted == 'Reprovisioning'; full Display not asserted"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-web/src/filters.rs:811",
+  "json": {
+   "state": "validation",
+   "validation_state": {
+    "validation_type": "machinevalidation",
+    "machine_validation": {
+     "reboothost": {
+      "validation_id": "554aa7f6-2f56-467f-ac7b-1e33a460d495"
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "concat!() of raw strings; api-web state_prefix asserted == 'MachineValidation' (Display is Debug of ValidationState: 'MachineValidation { machine_validation: RebootHost { validation_id: .. } }'); full Display not asserted"
+ },
+ {
+  "type": "UnparsedStateJson",
+  "source": "crates/api-web/src/filters.rs:770",
+  "json": {
+   "state": "futurestate",
+   "future_state": {
+    "state": "step2"
+   }
+  },
+  "json_derived": false,
+  "note": "not a ManagedHostState; api-web fallback state_path => [\"Futurestate\",\"Step2\"]"
+ },
+ {
+  "type": "UnparsedStateJson",
+  "source": "crates/api-web/src/filters.rs:775",
+  "json": {
+   "state": "futurestate",
+   "future_state": {
+    "detail": [
+     1,
+     2
+    ]
+   }
+  },
+  "json_derived": false,
+  "note": "api-web fallback state_path => [\"Futurestate\"]"
+ },
+ {
+  "type": "UnparsedStateJson",
+  "source": "crates/api-web/src/filters.rs:818",
+  "json": {
+   "state": "futurestate",
+   "future_state": {
+    "detail": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "json_derived": false,
+  "note": "api-web fallback state_prefix => 'Futurestate'"
+ },
+ {
+  "type": "FailureDetails",
+  "source": "crates/api-db/migrations/20260708172302_squash_snapshot.sql:1901",
+  "json": {
+   "cause": "noerror",
+   "source": "noerror",
+   "failed_at": "2023-07-31T11:26:18.261228950+00:00"
+  },
+  "json_derived": false,
+  "note": "machines.failure_details column DEFAULT (note +00:00 offset form)"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-db/migrations/20260708172302_squash_snapshot.sql:1900",
+  "json": {},
+  "json_derived": false,
+  "note": "machines.network_config column DEFAULT; also crates/api-model/src/machine/network.rs:641 asserts all fields None"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-db/migrations.pre-squash.20260708172302/20250324165636_sku_matching.sql:2",
+  "json": {
+   "state": "bomvalidating",
+   "bom_validating_state": {
+    "MatchingSku": {
+     "machine_validation_context": "Discovery"
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "migration UPDATE literal; BomValidating variants are PascalCase externally tagged; reboot_retry_count absent (Option -> None)"
+ },
+ {
+  "type": "DpuDiscoveringState",
+  "source": "crates/api-db/migrations.pre-squash.20260708172302/20260403122011_migrate_rms_membership_states.sql:23",
+  "json": {
+   "dpudiscoverystate": "initializing"
+  },
+  "json_derived": false,
+  "note": "per-DPU value written by migration into dpudiscoveringstate.dpu_states.states[<dpu id>]"
+ },
+ {
+  "type": "ManagedHostStateLegacyPreMigration",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:46",
+  "json": {
+   "state": "hostinit",
+   "machine_state": {
+    "state": "spdmmeasuring",
+    "spdm_measuring_state": "pollresult"
+   }
+  },
+  "json_derived": false,
+  "note": "legacy bare 'pollresult' (no job id); migration 20260917113009 rewrites to triggermeasurements"
+ },
+ {
+  "type": "ManagedHostStateLegacyPreMigration",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:55",
+  "json": {
+   "state": "preassignedmeasuring",
+   "spdm_measuring_state": "pollresult"
+  },
+  "json_derived": false,
+  "note": "legacy; migration rewrites to triggermeasurements"
+ },
+ {
+  "type": "ManagedHostStateLegacyPreMigration",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:62",
+  "json": {
+   "state": "postassignedmeasuring",
+   "attestation_mode": {
+    "spdmattestation": {
+     "spdm_measuring_state": "pollresult"
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "legacy; migration rewrites to triggermeasurements"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:55",
+  "json": {
+   "state": "preassignedmeasuring",
+   "spdm_measuring_state": "triggermeasurements"
+  },
+  "json_derived": true,
+  "note": "post-migration row; Rust asserts DB JSON == serde_json::to_value(PreAssignedMeasuring{TriggerMeasurements})"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:62",
+  "json": {
+   "state": "postassignedmeasuring",
+   "attestation_mode": {
+    "spdmattestation": {
+     "spdm_measuring_state": "triggermeasurements"
+    }
+   }
+  },
+  "json_derived": true,
+  "note": "post-migration row; Rust asserts DB JSON == serde_json::to_value(PostAssignedMeasuring{SpdmAttestation{TriggerMeasurements}})"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:71",
+  "json": {
+   "state": "preassignedmeasuring",
+   "spdm_measuring_state": {
+    "pollresult": "123e4567-e89b-12d3-a456-426614174000"
+   }
+  },
+  "json_derived": false,
+  "note": "Rust asserts JSON == serde_json::to_value(PreAssignedMeasuring{PollResult(uuid)}) (newtype variant externally tagged)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/dpf/waiting_for_ready.rs:1015",
+  "json": {
+   "state": "dpuinit",
+   "dpu_states": {
+    "states": {
+     "fm100ds7blqjsadm2uuh3qqbf1h7k8pmf47um6v9uckrg7l03po8mhqgvng": {
+      "dpustate": "dpfstates",
+      "state": {
+       "dpfstate": "oldimplstate"
+      }
+     }
+    }
+   }
+  },
+  "json_derived": false,
+  "note": "json! literal with runtime dpu_id.to_string() key (substituted); stale dpfstate tag -> DpfState::Unknown; note inner field is named 'state' alongside the 'dpustate' tag"
+ },
+ {
+  "type": "UefiSetupInfo",
+  "source": "crates/machine-controller/tests/integration/host_uefi_setup.rs:314",
+  "json": {
+   "uefi_password_jid": "password-job",
+   "uefi_setup_state": {
+    "state": "waitforpasswordjobcompletion"
+   }
+  },
+  "json_derived": false,
+  "note": "legacy: credential_version absent -> None"
+ },
+ {
+  "type": "UefiSetupInfo",
+  "source": "crates/machine-controller/tests/integration/host_uefi_setup.rs:319",
+  "json": {
+   "uefi_password_jid": "password-job",
+   "uefi_setup_state": {
+    "state": "waitforpasswordjobcompletion"
+   },
+   "credential_version": 0
+  },
+  "json_derived": false,
+  "note": "same literal with credential_version inserted by the test loop (version Some(0))"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/handlers/component_manager/power_details/actions.rs:286",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "poweroff"
+   }
+  },
+  "json_derived": false,
+  "note": "legacy active state: request absent -> None, graceful absent -> false"
+ },
+ {
+  "type": "MachineMaintenanceRequest",
+  "source": "crates/api-db/src/machine.rs:8543",
+  "json": {
+   "requested_at": "2026-10-01T00:00:00Z",
+   "initiator": "component-manager",
+   "operation": {
+    "operation": "reset"
+   }
+  },
+  "json_derived": false,
+  "note": "predecessor JSON seeded into machines.machine_maintenance_requested (no action_id, reset without graceful)"
+ },
+ {
+  "type": "MachineMaintenanceRequest",
+  "source": "crates/api-core/src/tests/component_power_details.rs:2449",
+  "json": {
+   "requested_at": "2026-10-01T00:00:00Z",
+   "initiator": "operator",
+   "operation": {
+    "operation": "poweroff",
+    "graceful": true
+   }
+  },
+  "json_derived": true,
+  "note": "json! literal; requested_at is a chrono DateTime<Utc> parsed from \"2026-10-01T00:00:00Z\" then serialized"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/component_power_details.rs:2453",
+  "json": {
+   "state": "maintenance",
+   "operation": {
+    "operation": "poweroff",
+    "graceful": true
+   },
+   "request": {
+    "requested_at": "2026-10-01T00:00:00Z",
+    "initiator": "operator",
+    "operation": {
+     "operation": "poweroff",
+     "graceful": true
+    }
+   }
+  },
+  "json_derived": true,
+  "note": "json! built from the pending request above; written to machines.controller_state"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "docs/playbooks/stuck_objects/stuck_objects.md:165",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "waitingfornetworkconfig"
+   }
+  },
+  "json_derived": false,
+  "note": "admin-cli `machine show` event (machine_state_history) in docs"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "docs/playbooks/stuck_objects/stuck_objects.md:172",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "ready"
+   }
+  },
+  "json_derived": false,
+  "note": "admin-cli event in docs"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "docs/playbooks/stuck_objects/stuck_objects.md:179",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "bootingwithdiscoveryimage"
+   }
+  },
+  "json_derived": false,
+  "note": "admin-cli event in docs; doc shows machine `state` as 'Assigned/BootingWithDiscoveryImage' (line 160), but current Rust Display is Debug of InstanceState and would include ' { retry: RetryInfo { count: 0 } }', so no display is asserted here"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/machine_find.rs:1050",
+  "json": {
+   "state": "ready"
+  },
+  "display": "Ready",
+  "json_derived": true,
+  "note": "RPC machine.state asserted 'Ready' for a Ready host"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/nvl_instance.rs:224",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "ready"
+   }
+  },
+  "display": "Assigned/Ready",
+  "json_derived": true,
+  "note": "RPC machine.state asserted 'Assigned/Ready' (many tests)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core-integration-tests/tests/integration/machine_boot_interfaces.rs:235",
+  "json": {
+   "state": "configureastra",
+   "configure_astra_state": {
+    "state": "enablenics"
+   }
+  },
+  "display": "ConfigureAstra/EnableNics",
+  "json_derived": true,
+  "note": "reconciliation.machine_state asserted"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-integration-tests/tests/decommission/mod.rs:583",
+  "json": {
+   "state": "decommissioning",
+   "decommissioning_state": {
+    "state": "decommissioned"
+   }
+  },
+  "display": "Decommissioning/Decommissioned",
+  "json_derived": true,
+  "note": "machine.state compared against this Display"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-integration-tests/tests/decommission/mod.rs:2654",
+  "json": {
+   "state": "decommissioning",
+   "decommissioning_state": {
+    "state": "poweringonhost"
+   }
+  },
+  "display": "Decommissioning/PoweringOnHost",
+  "json_derived": true,
+  "note": "machine.state compared against this Display"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/admin-cli/src/managed_host/reset/cmd.rs:136",
+  "json": {
+   "state": "reset",
+   "reset_state": "deletingcrs"
+  },
+  "display": "Reset/DeletingCrs",
+  "json_derived": true,
+  "note": "Display string used as RPC state in admin-cli test; ResetState is a bare lowercase string (no tag)"
+ },
+ {
+  "type": "ManagedHostState",
+  "source": "crates/api-core/src/tests/common/api_fixtures/instance.rs:733",
+  "json": {
+   "state": "assigned",
+   "instance_state": {
+    "state": "waitingfornetworkreconfig"
+   }
+  },
+  "display": "Assigned/WaitingForNetworkReconfig",
+  "json_derived": true,
+  "note": "fixture compares machine state Display string"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:389",
+  "json": {
+   "loopback_ip": "10.0.0.1",
+   "secondary_overlay_vtep_ip": "172.16.0.5",
+   "use_admin_network": true,
+   "quarantine_state": null
+  },
+  "json_derived": false,
+  "note": "legacy: removed field secondary_overlay_vtep_ip is ignored; loopback_ip_v6 -> None (source literal is multi-line)"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:401",
+  "json": {
+   "loopback_ip": "2001:db8::1",
+   "use_admin_network": true,
+   "quarantine_state": null
+  },
+  "json_derived": false,
+  "note": "loopback_ip accepts IPv6"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:412",
+  "json": {
+   "loopback_ip": "10.0.0.1",
+   "loopback_ip_v6": "2001:db8::1",
+   "use_admin_network": true,
+   "quarantine_state": null
+  },
+  "json_derived": false,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:424",
+  "json": {
+   "loopback_ip_v6": "192.0.2.1"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "IPv4 rejected for loopback_ip_v6"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:621",
+  "json": {
+   "loopback_ip": "10.0.0.1",
+   "use_admin_network": false,
+   "quarantine_state": {
+    "reason": "noisy",
+    "mode": "BlockAllTraffic"
+   }
+  },
+  "json_derived": false,
+  "note": "quarantine mode PascalCase; use_admin_network_changed -> None"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:651",
+  "json": {
+   "loopback_ip": "not-an-ip"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:655",
+  "json": {
+   "quarantine_state": {
+    "mode": "Nope"
+   }
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:659",
+  "json": {
+   "use_admin_network": "true"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": ""
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-model/src/machine/network.rs:667",
+  "json": [],
+  "json_derived": false,
+  "expect_error": true,
+  "note": "non-object rejected"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-db/src/machine.rs:9773",
+  "json": {
+   "loopback_ip": null,
+   "use_admin_network": false,
+   "quarantine_state": null,
+   "use_admin_network_changed": null
+  },
+  "json_derived": false,
+  "note": "document written by an older API (no loopback_ip_v6); DB trigger restores loopback_ip_v6"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-db/src/machine.rs:9795",
+  "json": {
+   "loopback_ip": null,
+   "loopback_ip_v6": null,
+   "use_admin_network": false,
+   "quarantine_state": null,
+   "use_admin_network_changed": null
+  },
+  "json_derived": false,
+  "note": "current full shape with all five keys"
+ },
+ {
+  "type": "ManagedHostNetworkConfig",
+  "source": "crates/api-db/src/migrations/mod.rs:627",
+  "json": {
+   "loopback_ip": "192.0.2.1",
+   "secondary_overlay_vtep_ip": "198.51.100.1"
+  },
+  "json_derived": false,
+  "note": "pre-migration row with legacy secondary_overlay_vtep_ip"
+ },
+ {
+  "type": "Dpf",
+  "source": "crates/api-db/src/migrations/spdm_job_id.rs:87",
+  "json": {
+   "enabled": false,
+   "used_for_ingestion": false
+  },
+  "json_derived": false,
+  "note": "machines.dpf literal in SQL INSERT"
+ },
+ {
+  "type": "Dpf",
+  "source": "crates/api-db/src/migrations/mod.rs:628",
+  "json": {
+   "enabled": true,
+   "used_for_ingestion": false
+  },
+  "json_derived": false,
+  "note": "machines.dpf literal in SQL INSERT"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:106",
+  "json": {
+   "outcome": "wait",
+   "reason": "Reason goes here"
+  },
+  "json_derived": false,
+  "note": "exact to_string output; source_ref omitted when None"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:113",
+  "json": {
+   "outcome": "wait",
+   "reason": ""
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:121",
+  "json": {
+   "outcome": "wait",
+   "reason": "waiting",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:130",
+  "json": {
+   "outcome": "error",
+   "err": "boom"
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:138",
+  "json": {
+   "outcome": "error",
+   "err": "boom",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:144",
+  "json": {
+   "outcome": "transition"
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:151",
+  "json": {
+   "outcome": "transition",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:157",
+  "json": {
+   "outcome": "donothing"
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:164",
+  "json": {
+   "outcome": "donothing",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "exact to_string output"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:170",
+  "json": {
+   "outcome": "donothingwithdetails"
+  },
+  "json_derived": false,
+  "note": "exact to_string output; legacy variant"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:184",
+  "json": {
+   "outcome": "wait",
+   "reason": "r"
+  },
+  "json_derived": false,
+  "note": "deserialize"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:192",
+  "json": {
+   "outcome": "wait",
+   "reason": "r",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "deserialize"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:200",
+  "json": {
+   "outcome": "error",
+   "err": "Error message here"
+  },
+  "json_derived": false,
+  "note": "deserialize"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:208",
+  "json": {
+   "outcome": "error",
+   "err": "e",
+   "source_ref": {
+    "file": "a.rs",
+    "line": 100
+   }
+  },
+  "json_derived": false,
+  "note": "deserialize"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:221",
+  "json": {
+   "outcome": "transition",
+   "source_ref": null
+  },
+  "json_derived": false,
+  "note": "explicit null source_ref -> None"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:244",
+  "json": {
+   "outcome": "bogus"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "unknown tag rejected"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:249",
+  "json": {
+   "outcome": "wait"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "missing reason rejected"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:254",
+  "json": {
+   "outcome": "error"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "missing err rejected"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:259",
+  "json": {
+   "reason": "r"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "missing tag rejected"
+ },
+ {
+  "type": "PersistentStateHandlerOutcome",
+  "source": "crates/api-model/src/controller_outcome.rs:264",
+  "json": {
+   "outcome": "Transition"
+  },
+  "json_derived": false,
+  "expect_error": true,
+  "note": "uppercase tag rejected"
+ }
+]

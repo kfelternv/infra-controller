@@ -1,0 +1,3 @@
+# Built binaries
+/nico-go
+*.test

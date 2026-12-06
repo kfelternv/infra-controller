@@ -1,0 +1,18 @@
+module github.com/NVIDIA/infra-controller/nico-go
+
+go 1.27.3
+
+require (
+	github.com/NVIDIA/infra-controller/rest-api v0.0.0
+	google.golang.org/grpc v1.83.2
+	google.golang.org/protobuf v1.36.12
+)
+
+require (
+	golang.org/x/net v0.60.0 // indirect
+	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/text v0.42.0 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260819154853-08b0e4226688 // indirect
+)
+
+replace github.com/NVIDIA/infra-controller/rest-api => ../rest-api

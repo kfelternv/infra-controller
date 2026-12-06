@@ -1,0 +1,27 @@
+fleet: 20016 hosts + 40032 DPUs Ready in 4.40s (4548 hosts/s, 25 RPCs/host), heap 166 MiB, GOMAXPROCS 16
+goos: linux
+goarch: amd64
+pkg: github.com/NVIDIA/infra-controller/nico-go/bench
+cpu: Intel(R) Core(TM) Ultra 7 265H
+BenchmarkVersion-16                            	  233370	     13884 ns/op	     72025 calls/s	         0.2220 ms/call
+BenchmarkGetDesiredFirmwareVersions-16         	  251919	     13503 ns/op	     74058 calls/s	         0.2159 ms/call
+BenchmarkDiscoverDhcpRenew-16                  	  264667	     13804 ns/op	     72441 calls/s	         0.2207 ms/call
+BenchmarkGetPxeInstructions-16                 	  273632	     13572 ns/op	     73680 calls/s	         0.2170 ms/call
+BenchmarkForgeAgentControl-16                  	  259506	     13770 ns/op	     72620 calls/s	         0.2201 ms/call
+BenchmarkDpuAgentCycle-16                      	   87459	     41042 ns/op	     24365 calls/s	         0.6564 ms/call
+BenchmarkFindMachineIds-16                     	    1136	   3196169 ns/op	       312.9 calls/s	        50.94 ms/call
+BenchmarkFindHostStatesByIds100-16             	   47733	     82494 ns/op	     12122 calls/s	         1.319 ms/call
+BenchmarkFindMachinesByIds100-16               	   26078	    149191 ns/op	      6703 calls/s	         2.386 ms/call
+BenchmarkGetAllExpectedMachinesLinked-16       	     789	   4410065 ns/op	       226.8 calls/s	        69.89 ms/call
+BenchmarkFindRacksByIds100-16                  	   15604	    228665 ns/op	      4373 calls/s	         3.658 ms/call
+BenchmarkProbeSweep-16                         	       5	 719978549 ns/op
+BenchmarkSetFirmwareUpdateTimeWindow100-16     	   22555	    154515 ns/op	      6472 calls/s	         2.472 ms/call
+BenchmarkRESTMachineTotal-16                   	    2698	   1435961 ns/op	       696.4 calls/s	        22.85 ms/call
+BenchmarkRESTMachinePage100-16                 	    2186	   1572980 ns/op	       635.7 calls/s	        25.07 ms/call
+BenchmarkRESTInstanceTypeAllocationStats-16    	    2564	   1273260 ns/op	       785.4 calls/s	        20.32 ms/call
+BenchmarkRESTMachineLabelPatch-16              	  254906	     21534 ns/op	     46439 calls/s	         0.3443 ms/call
+BenchmarkRESTInstanceLifecycle-16              	   10160	    345945 ns/op
+BenchmarkAddExpectedMachine-16                 	  253113	     14282 ns/op	     70016 calls/s	         0.2283 ms/call
+BenchmarkBringUpHost-16                        	    9837	    357903 ns/op	      2794 calls/s	         5.724 ms/call
+BenchmarkDiscoverDhcpNew-16                    	   87668	     43022 ns/op	     23244 calls/s	         0.6881 ms/call
+PASS

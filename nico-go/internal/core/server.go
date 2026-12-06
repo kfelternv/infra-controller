@@ -42,6 +42,14 @@ type Config struct {
 	ExternalAPIURL       *string
 	ExternalPxeURL       *string
 	ExternalStaticPxeURL *string
+
+	// Discovery, Scout, MachineValidation and DpuNetwork are the settings of
+	// the handlers the on-machine agents call (machine_discovery.go,
+	// machine_scout.go, machine_validation.go, dpu_network.go).
+	Discovery         DiscoveryConfig
+	Scout             ScoutConfig
+	MachineValidation MachineValidationConfig
+	DpuNetwork        DpuNetworkConfig
 }
 
 // DefaultRackProfileIDs are the profile ids in the shipped helm config
@@ -75,6 +83,12 @@ type Server struct {
 	// admin-lock admission gate (dhcp.go), built on first use.
 	admissionOnce sync.Once
 	admission     chan struct{}
+
+	// certificates is Core's `certificate_provider` (certificates.go).
+	certificates CertificateProvider
+
+	// scoutStreams is Core's `scout_stream_registry` (scout_stream.go).
+	scoutStreams scoutstreamRegistry
 }
 
 // New returns a Server on an open pool whose schema is already migrated.

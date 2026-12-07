@@ -275,7 +275,13 @@ func (h *Histogram) write(w io.Writer) {
 	if len(h.series) == 0 {
 		return
 	}
-	name := h.name + unitSuffix(h.unit)
+	// The exporter adds the unit suffix only to a name that does not end
+	// in it already: Core names some histograms with the unit
+	// ("carbide_site_explorer_iteration_latency_milliseconds").
+	name := h.name
+	if suffix := unitSuffix(h.unit); !strings.HasSuffix(name, suffix) {
+		name += suffix
+	}
 	writeHeader(w, name, h.description, "histogram")
 	for _, key := range sortedKeys(h.series) {
 		s := h.series[key]

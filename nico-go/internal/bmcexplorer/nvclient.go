@@ -441,6 +441,9 @@ func newServiceRoot(ctx context.Context, bmc *nvBmc) (*nvServiceRoot, *nvErr) {
 type nvPool struct {
 	http  *http.Client
 	proxy *HostPortPair
+	// dynamic, when set, replaces proxy with the current value of the
+	// runtime `bmc_proxy` setting.
+	dynamic *ProxySetting
 }
 
 // serviceRoot is NvRedfishClientPool::service_root_with_cache_predicate for
@@ -449,7 +452,7 @@ func (p *nvPool) serviceRoot(ctx context.Context, addr netip.AddrPort, creds *Cr
 	if creds == nil {
 		return nil, &nvErr{kind: nvInvalidRequest, text: "BMC credentials are required for a direct (non-proxied) connection"}
 	}
-	bmc := &nvBmc{http: p.http, ep: nvEndpoint(addr, p.proxy), creds: creds}
+	bmc := &nvBmc{http: p.http, ep: nvEndpoint(addr, currentProxy(p.proxy, p.dynamic)), creds: creds}
 	root, err := newServiceRoot(ctx, bmc)
 	if err != nil {
 		// A BMC that still wants its password changed refuses even the root;

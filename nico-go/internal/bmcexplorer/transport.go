@@ -16,6 +16,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,34 @@ type HostPortPair struct {
 	HasHost bool
 	Port    uint16
 	HasPort bool
+}
+
+// ProxySetting is Core's `dynamic_settings.bmc_proxy`
+// (`Arc<ArcSwap<Option<HostPortPair>>>`): the `site_explorer.bmc_proxy`
+// override as SetDynamicConfig can replace it while the server runs. The
+// zero value is no override.
+type ProxySetting struct{ value atomic.Pointer[HostPortPair] }
+
+// NewProxySetting returns a setting holding initial (nil for none).
+func NewProxySetting(initial *HostPortPair) *ProxySetting {
+	s := &ProxySetting{}
+	s.Store(initial)
+	return s
+}
+
+// Load returns the current override, nil for none.
+func (s *ProxySetting) Load() *HostPortPair { return s.value.Load() }
+
+// Store replaces the override; nil removes it.
+func (s *ProxySetting) Store(proxy *HostPortPair) { s.value.Store(proxy) }
+
+// currentProxy is the override a client is built with: the dynamic setting
+// when there is one, else the fixed value.
+func currentProxy(fixed *HostPortPair, dynamic *ProxySetting) *HostPortPair {
+	if dynamic != nil {
+		return dynamic.Load()
+	}
+	return fixed
 }
 
 // HostOnly, PortOnly and HostAndPort build the three Rust variants.

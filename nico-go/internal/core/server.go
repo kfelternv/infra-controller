@@ -9,8 +9,10 @@ import (
 	"database/sql"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/NVIDIA/infra-controller/nico-go/internal/preingestion"
 	pb "github.com/NVIDIA/infra-controller/rest-api/proto/core/gen/v1"
 )
 
@@ -50,6 +52,13 @@ type Config struct {
 	Scout             ScoutConfig
 	MachineValidation MachineValidationConfig
 	DpuNetwork        DpuNetworkConfig
+
+	// Build is what the Version RPC reports (api_version.go).
+	Build BuildInfo
+	// Firmware is `runtime_config.get_firmware_config()`: the configured
+	// host and DPU firmware GetDesiredFirmwareVersions reports
+	// (firmware_desired.go). nil is a config without firmware models.
+	Firmware *preingestion.FirmwareConfig
 }
 
 // DefaultRackProfileIDs are the profile ids in the shipped helm config
@@ -89,6 +98,9 @@ type Server struct {
 
 	// scoutStreams is Core's `scout_stream_registry` (scout_stream.go).
 	scoutStreams scoutstreamRegistry
+
+	// dynamic is Core's `api.dynamic_settings` (api_version.go).
+	dynamic atomic.Pointer[DynamicSettings]
 }
 
 // New returns a Server on an open pool whose schema is already migrated.

@@ -123,6 +123,10 @@ type Config struct {
 	// BMCProxy is Core's `site_explorer.bmc_proxy` override: requests go to
 	// this host and/or port and carry a `Forwarded: host=<bmc>` header.
 	BMCProxy *HostPortPair
+	// DynamicBMCProxy, when set, is used instead of BMCProxy: the
+	// `bmc_proxy` setting SetDynamicConfig can change at run time (Core's
+	// `dynamic_settings.bmc_proxy`).
+	DynamicBMCProxy *ProxySetting
 	// ExploreDriveFirmware adds drive firmware inventory entries.
 	ExploreDriveFirmware bool
 	// HostSerialRules are the site's host serial rules; they decide which
@@ -151,8 +155,8 @@ func New(cfg Config) (*Explorer, error) {
 	}
 	return &Explorer{
 		cfg:            cfg,
-		redfish:        &redfishOps{http: newHTTPClient(lrfConnectTimeout, lrfTimeout, false), proxy: cfg.BMCProxy},
-		nv:             &nvPool{http: newHTTPClient(nvConnectTimeout, nvTimeout, true), proxy: cfg.BMCProxy},
+		redfish:        &redfishOps{http: newHTTPClient(lrfConnectTimeout, lrfTimeout, false), proxy: cfg.BMCProxy, dynamic: cfg.DynamicBMCProxy},
+		nv:             &nvPool{http: newHTTPClient(nvConnectTimeout, nvTimeout, true), proxy: cfg.BMCProxy, dynamic: cfg.DynamicBMCProxy},
 		authRetryDelay: bmcAuthRetryDuration,
 		retryTimeout:   time.Second,
 	}, nil

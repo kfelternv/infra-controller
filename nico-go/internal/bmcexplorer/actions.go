@@ -241,8 +241,19 @@ type ActionsPool struct {
 // NewActionsPool builds a pool. proxy is Core's `bmc_proxy` override (nil for
 // none).
 func NewActionsPool(credentials secrets.CredentialReader, proxy *HostPortPair) *ActionsPool {
+	return newActionsPool(credentials, proxy, nil)
+}
+
+// NewActionsPoolWithProxySetting builds a pool whose `bmc_proxy` override
+// follows a setting that can change at run time (Core's
+// `dynamic_settings.bmc_proxy`).
+func NewActionsPoolWithProxySetting(credentials secrets.CredentialReader, proxy *ProxySetting) *ActionsPool {
+	return newActionsPool(credentials, nil, proxy)
+}
+
+func newActionsPool(credentials secrets.CredentialReader, proxy *HostPortPair, dynamic *ProxySetting) *ActionsPool {
 	return &ActionsPool{
-		ops:         &redfishOps{http: newHTTPClient(lrfConnectTimeout, lrfTimeout, false), proxy: proxy},
+		ops:         &redfishOps{http: newHTTPClient(lrfConnectTimeout, lrfTimeout, false), proxy: proxy, dynamic: dynamic},
 		credentials: credentials,
 	}
 }

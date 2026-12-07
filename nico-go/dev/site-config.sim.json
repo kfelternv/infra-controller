@@ -1,0 +1,87 @@
+{
+  "listen": "[::]:11279",
+  "metrics_endpoint": "127.0.0.1:11280",
+  "max_database_connections": 64,
+  "tls": {
+    "identity_pemfile_path": "pki/server.crt",
+    "identity_keyfile_path": "pki/server.key",
+    "root_cafile_path": "pki/ca.crt"
+  },
+  "machine_certificates": {
+    "ca_cert_path": "pki/ca.crt",
+    "ca_key_path": "pki/ca.key"
+  },
+  "initial_domain_name": "local.nico",
+  "allow_insecure_discovery": true,
+  "attestation_enabled": false,
+  "pools": {
+    "lo-ip": {
+      "type": "ipv4",
+      "ranges": [{ "start": "10.180.64.1", "end": "10.180.127.254" }]
+    },
+    "vlan-id": {
+      "type": "integer",
+      "ranges": [{ "start": "100", "end": "501" }]
+    },
+    "vni": {
+      "type": "integer",
+      "ranges": [{ "start": "1024500", "end": "1024550" }]
+    },
+    "vpc-vni": {
+      "type": "integer",
+      "ranges": [{ "start": "2024500", "end": "2024550" }]
+    },
+    "fnn-asn": {
+      "type": "integer",
+      "ranges": [{ "start": "1000", "end": "10000" }]
+    }
+  },
+  "networks": {
+    "admin": {
+      "type": "admin",
+      "prefix": "192.168.64.0/18",
+      "gateway": "192.168.64.1",
+      "mtu": 9000,
+      "reserve_first": 2
+    },
+    "DEV-K3S-DPU-ACORN-0": {
+      "type": "underlay",
+      "prefix": "192.168.128.0/18",
+      "gateway": "192.168.128.1",
+      "mtu": 1500,
+      "reserve_first": 2
+    },
+    "DEV-K3S-X86-BMC-UNDERLAY-ACORN-X86-0": {
+      "type": "underlay",
+      "prefix": "192.168.192.0/18",
+      "gateway": "192.168.192.1",
+      "mtu": 1500,
+      "reserve_first": 2
+    }
+  },
+  "machine_validation_config": {
+    "enabled": false
+  },
+  "site_explorer": {
+    "enabled": true,
+    "create_machines": true,
+    "allow_changing_bmc_proxy": true,
+    "bmc_proxy": "127.0.0.1:12860",
+    "run_interval": "10s",
+    "machines_created_per_run": 1000,
+    "explorations_per_run": 1000,
+    "concurrent_explorations": 100
+  },
+  "firmware_global": {
+    "autoupdate": true,
+    "run_interval": "10s",
+    "concurrency_limit": 100
+  },
+  "credential_store": "memory",
+  "credentials": {
+    "file": {
+      "path": "credentials.sim.json",
+      "poll_interval": "60s"
+    }
+  }
+}

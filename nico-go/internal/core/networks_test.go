@@ -873,9 +873,9 @@ func TestNetworksSeedRejections(t *testing.T) {
 		Ranges: []SeedResourcePoolRange{{Start: "1", End: "2"}}}}
 	seedTestCode(t, s.DefineResourcePools(ctx, backend), codes.Unimplemented, "named resource pool backends")
 
-	ipPool := base
-	ipPool.Pools = map[string]SeedResourcePoolDef{"seedtest-ip": {Type: "ipv4", Prefix: seedPtr("10.90.30.0/30")}}
-	seedTestCode(t, s.DefineResourcePools(ctx, ipPool), codes.Unimplemented, "resource pool type `ipv4`")
+	ip6Pool := base
+	ip6Pool.Pools = map[string]SeedResourcePoolDef{"seedtest-ip6": {Type: "ipv6", Prefix: seedPtr("fd00:90::/126")}}
+	seedTestCode(t, s.DefineResourcePools(ctx, ip6Pool), codes.Unimplemented, "resource pool type `ipv6`")
 
 	// Core's own pool definition errors.
 	for _, c := range []struct {

@@ -404,10 +404,13 @@ func mapRedfishError(err *lrfError) *explorermodel.EndpointExplorationError {
 type redfishOps struct {
 	http  *http.Client
 	proxy *HostPortPair
+	// dynamic, when set, replaces proxy with the current value of the
+	// runtime `bmc_proxy` setting.
+	dynamic *ProxySetting
 }
 
 func (o *redfishOps) client(bmc netip.AddrPort, creds *Credentials) *lrfClient {
-	return &lrfClient{http: o.http, ep: libredfishEndpoint(bmc, o.proxy), creds: creds}
+	return &lrfClient{http: o.http, ep: libredfishEndpoint(bmc, currentProxy(o.proxy, o.dynamic)), creds: creds}
 }
 
 // anonServiceRoot is the anonymous standard client's get_service_root.

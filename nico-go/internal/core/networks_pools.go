@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -428,7 +429,8 @@ func seedResolvePoolSelection(name string, def SeedResourcePoolDef) (seedPoolSel
 // runs db::resource_pool::reconcile_pool_defs, all in one transaction. A pool
 // that already has inventory or a snapshot is left unchanged.
 //
-// Not ported: non-integer pool types and named backends (Unimplemented), IB
+// Not ported: IPv6 address and IPv6 prefix pool types and named backends
+// (Unimplemented), IB
 // fabric PKey pools, the route-server and site-prefix writes Core makes in the
 // same transaction, and create_common_pools' mandatory-pool readiness check.
 func (s *Server) DefineResourcePools(ctx context.Context, cfg InitialNetworkConfig) error {
@@ -656,11 +658,41 @@ func seedDefinePool(ctx context.Context, tx *sql.Tx, name string, def SeedResour
 		if def.Type == "integer" {
 			return seedStartupError(codes.InvalidArgument, "Pool type 'integer' cannot take a prefix")
 		}
-		return seedUnimplemented("resource pool type `" + def.Type + "` (define_by_prefix for IP address and IPv6 prefix pools)")
+		if def.Type == "ipv4" {
+			// define_by_prefix, ResourcePoolType::Ipv4: expand_ip_prefix,
+			// network address up to, not including, the broadcast address.
+			prefix, err := netip.ParsePrefix(*def.Prefix)
+			if err != nil {
+				return seedStartupError(codes.InvalidArgument, "invalid IP address syntax")
+			}
+			if !prefix.Addr().Is4() {
+				return seedStartupError(codes.InvalidArgument, "invalid IPv4 network: %s", *def.Prefix)
+			}
+			start := seedIPv4ToU32(prefix.Masked().Addr())
+			end := start | uint32(uint64(1)<<(32-prefix.Bits())-1)
+			return seedDefineIPv4Values(ctx, tx, name, start, end, true)
+		}
+		return seedUnimplemented("resource pool type `" + def.Type + "` (define_by_prefix for IPv6 address and IPv6 prefix pools)")
 	}
 	for _, r := range def.Ranges {
+		if def.Type == "ipv4" {
+			// define_by_range, ResourcePoolType::Ipv4: expand_ip_range,
+			// start inclusive, end exclusive.
+			start, err := netip.ParseAddr(r.Start)
+			if err != nil || !start.Is4() {
+				return seedStartupError(codes.InvalidArgument, "invalid IPv4 address syntax")
+			}
+			end, err := netip.ParseAddr(r.End)
+			if err != nil || !end.Is4() {
+				return seedStartupError(codes.InvalidArgument, "invalid IPv4 address syntax")
+			}
+			if err := seedDefineIPv4Values(ctx, tx, name, seedIPv4ToU32(start), seedIPv4ToU32(end), r.seedAutoAssign()); err != nil {
+				return err
+			}
+			continue
+		}
 		if def.Type != "integer" {
-			return seedUnimplemented("resource pool type `" + def.Type + "` (define_by_range for IP address and IPv6 prefix pools)")
+			return seedUnimplemented("resource pool type `" + def.Type + "` (define_by_range for IPv6 address and IPv6 prefix pools)")
 		}
 		// expand_int_range: start inclusive, end exclusive.
 		start, err := seedParseIntegerRangeBound(r.Start)
@@ -687,6 +719,29 @@ func seedDefinePool(ctx context.Context, tx *sql.Tx, name string, def SeedResour
 		}
 	}
 	return nil
+}
+
+func seedIPv4ToU32(a netip.Addr) uint32 {
+	b := a.As4()
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+}
+
+// seedDefineIPv4Values populates an IPv4 pool with the addresses start..end
+// (end exclusive), as the Ipv4 arms of define_by_prefix and define_by_range
+// (resource_pool.rs:1325, :1398) do after expanding their input.
+func seedDefineIPv4Values(ctx context.Context, tx *sql.Tx, name string, start, end uint32, autoAssign bool) error {
+	var count uint64
+	if end > start {
+		count = uint64(end) - uint64(start)
+	}
+	if count > seedMaxPoolSize {
+		return seedStartupError(codes.InvalidArgument, "max pool size exceeded. %d > %d", count, seedMaxPoolSize)
+	}
+	values := make([]string, 0, count)
+	for v := start; v < end; v++ {
+		values = append(values, netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String())
+	}
+	return seedPopulatePool(ctx, tx, name, "ipv4", values, autoAssign)
 }
 
 // seedRustParseInt is Rust's `i64::from_str_radix` narrowed to bits, with

@@ -1,0 +1,654 @@
+{
+  "listen": "[::]:1079",
+  "metrics_endpoint": "[::]:1080",
+  "alt_metric_prefix": "nico_",
+  "database_url": "postgres://replaced-by-env-var",
+  "ssh_console_url": "https://nico-ssh-console-rs.nico-system.svc.cluster.local:1079",
+  "asn": 4294967000,
+  "initial_dpu_agent_upgrade_policy": "up_only",
+  "max_concurrent_machine_updates": 20,
+  "dhcp_servers": [],
+  "route_servers": [],
+  "attestation_enabled": false,
+  "anycast_site_prefixes": [
+    "0.0.0.0/0"
+  ],
+  "certificates": {
+    "use_cert_manager": false,
+    "use_cert_manager_ufm": false
+  },
+  "dpu_config": {
+    "dpu_nic_firmware_initial_update_enabled": false,
+    "dpu_nic_firmware_reprovision_update_enabled": true,
+    "dpu_nic_firmware_update_versions": [
+      "24.47.3576",
+      "32.47.3576"
+    ],
+    "num_of_vfs": 16
+  },
+  "host_health": {
+    "hardware_health_reports": "MonitorOnly"
+  },
+  "site_explorer": {
+    "enabled": true,
+    "create_machines": true,
+    "run_interval": "30s",
+    "concurrent_explorations": 300,
+    "explorations_per_run": 2000,
+    "machines_created_per_run": 1000,
+    "switches_created_per_run": 1000,
+    "power_shelves_created_per_run": 1000
+  },
+  "node_auth": {
+    "enabled": false,
+    "mtls_enabled": true
+  },
+  "firmware_global": {
+    "autoupdate": false,
+    "no_reset_retries": true
+  },
+  "machine_identity": {
+    "enabled": true,
+    "current_encryption_key_id": "kv1",
+    "algorithm": "ES256"
+  },
+  "tls": {
+    "identity_pemfile_path": "/var/run/secrets/spiffe.io/tls.crt",
+    "identity_keyfile_path": "/var/run/secrets/spiffe.io/tls.key",
+    "root_cafile_path": "/var/run/secrets/spiffe.io/ca.crt",
+    "admin_root_cafile_path": "/etc/forge/carbide-api/site/admin_root_cert_pem"
+  },
+  "auth": {
+    "permissive_mode": false,
+    "casbin_policy_file": "/etc/forge/carbide-api/casbin-policy.csv",
+    "trust": {
+      "spiffe_trust_domain": "nico.local",
+      "spiffe_service_base_paths": [
+        "/nico-system/sa/",
+        "/default/sa/",
+        "/elektra-site-agent/sa/"
+      ],
+      "spiffe_machine_base_path": "/nico-system/machine/",
+      "additional_issuer_cns": [
+        "site-root"
+      ]
+    }
+  },
+  "credentials": {
+    "ufm_source": "local_first",
+    "bmc_site_wide_root_source": "local_first"
+  },
+  "machine_state_controller": {
+    "failure_retry_time": "90m",
+    "controller": {
+      "max_concurrency": 80
+    }
+  },
+  "api_admission_control": {
+    "enabled": false
+  },
+  "vpc_prefix_state_controller": {
+    "vpc_prefix_drain_time": "5m"
+  },
+  "network_security_group": {
+    "stateful_acls_enabled": false,
+    "max_network_security_group_size": 200
+  },
+  "machine_validation_config": {
+    "enabled": true,
+    "test_selection_mode": "EnableAll"
+  },
+  "oem_manager_profiles": {
+    "Dell": {
+      "PowerEdge_R760": {
+        "performance": {
+          "ServerPwr.1.PSRapidOn": "Disabled"
+        },
+        "powerefficiency": {
+          "ServerPwr.1.PSRapidOn": "Disabled"
+        }
+      }
+    }
+  },
+  "rack_profiles": {
+    "NVL72": {
+      "product_family": "gb200",
+      "rack_hardware_topology": "gb200_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 8
+        }
+      }
+    },
+    "NVL72_GB300": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "vendor": "Lenovo",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 6
+        }
+      }
+    },
+    "VR_NVL72R1_C2G4_NVIDIA": {
+      "product_family": "vrnvl72",
+      "rack_hardware_topology": "vr_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 4
+        }
+      }
+    },
+    "VR_NVL72R1_C2G4_NVIDIA_NO_POWERSHELF": {
+      "product_family": "vrnvl72",
+      "rack_hardware_topology": "vr_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 0
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_NVIDIA": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 6
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_NVIDIA_NO_POWERSHELF": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 0
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_LENOVO": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "Lenovo",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 6
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_LENOVO_NO_POWERSHELF": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "Lenovo",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 0
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_SMC": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "Supermicro",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "Delta",
+          "count": 6
+        }
+      }
+    },
+    "GB300_NVL72R1_C2G4_SMC_NO_POWERSHELF": {
+      "product_family": "gb300",
+      "rack_hardware_topology": "gb300_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB300",
+          "vendor": "Supermicro",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "Delta",
+          "count": 0
+        }
+      }
+    },
+    "GB200_NVL72R1_C2G4_NVIDIA": {
+      "product_family": "gb200",
+      "rack_hardware_topology": "gb200_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB200",
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 8
+        }
+      }
+    },
+    "GB200_NVL72R1_C2G4_NVIDIA_NO_POWERSHELF": {
+      "product_family": "gb200",
+      "rack_hardware_topology": "gb200_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB200",
+          "vendor": "NVIDIA",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 0
+        }
+      }
+    },
+    "GB200_NVL72R1_C2G4_WIWYNN": {
+      "product_family": "gb200",
+      "rack_hardware_topology": "gb200_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB200",
+          "vendor": "WIWYNN",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 8
+        }
+      }
+    },
+    "GB200_NVL72R1_C2G4_WIWYNN_NO_POWERSHELF": {
+      "product_family": "gb200",
+      "rack_hardware_topology": "gb200_nvl72r1_c2g4_topology",
+      "rack_capabilities": {
+        "compute": {
+          "name": "GB200",
+          "vendor": "WIWYNN",
+          "count": 16
+        },
+        "switch": {
+          "vendor": "NVIDIA",
+          "count": 9
+        },
+        "power_shelf": {
+          "vendor": "LiteOn",
+          "count": 0
+        }
+      }
+    }
+  },
+  "tracing": {
+    "enabled": false
+  },
+  "observability": {
+    "per_object_state_metrics": {
+      "enabled": false,
+      "listen_address": "[::]:9091",
+      "object_types": [
+        "machine",
+        "switch",
+        "power_shelf",
+        "rack",
+        "network_segment"
+      ]
+    }
+  },
+  "component_manager": {
+    "compute_tray_backend": "rms",
+    "nv_switch_backend": "rms",
+    "power_shelf_backend": "rms",
+    "nv_switch_use_state_controller": true,
+    "power_shelf_use_state_controller": true,
+    "compute_tray_use_state_controller": true
+  },
+  "rms": {
+    "api_url": "https://rms-api-server.rack-manager.svc.cluster.local:8801",
+    "enforce_tls": true
+  },
+  "sitename": "",
+  "initial_domain_name": "",
+  "allow_insecure_discovery": true,
+  "datacenter_asn": 4266030000,
+  "max_database_connections": 900,
+  "enable_route_servers": false,
+  "site_fabric_prefixes": [],
+  "deny_prefixes": [],
+  "bom_validation": {
+    "enabled": true,
+    "ignore_unassigned_machines": true
+  },
+  "pools": {
+    "lo-ip": {
+      "type": "ipv4",
+      "ranges": [
+        {
+          "start": "10.103.0.1",
+          "end": "10.103.63.254"
+        }
+      ]
+    },
+    "vlan-id": {
+      "type": "integer",
+      "ranges": [
+        {
+          "start": "100",
+          "end": "501"
+        }
+      ]
+    },
+    "vni": {
+      "type": "integer",
+      "ranges": [
+        {
+          "start": "1024500",
+          "end": "1024800"
+        }
+      ]
+    },
+    "vpc-vni": {
+      "type": "integer",
+      "ranges": [
+        {
+          "start": "0",
+          "end": "100"
+        }
+      ]
+    },
+    "fnn-asn": {
+      "type": "integer",
+      "ranges": [
+        {
+          "start": "4268060405",
+          "end": "4268078404"
+        }
+      ]
+    },
+    "vpc-dpu-lo": {
+      "type": "ipv4",
+      "ranges": [
+        {
+          "start": "10.255.247.3",
+          "end": "10.255.247.255"
+        }
+      ]
+    },
+    "external-vpc-vni": {
+      "type": "integer",
+      "ranges": [
+        {
+          "start": "51008",
+          "end": "51011"
+        }
+      ]
+    }
+  },
+  "networks": {
+    "simulated-oob": {
+      "type": "underlay",
+      "prefix": "10.200.0.0/18",
+      "gateway": "10.200.0.1",
+      "mtu": 9000,
+      "reserve_first": 1
+    },
+    "simulated-admin": {
+      "type": "admin",
+      "prefix": "10.102.0.0/18",
+      "gateway": "10.102.0.1",
+      "mtu": 9000,
+      "reserve_first": 1
+    },
+    "simulated-underlay": {
+      "type": "underlay",
+      "prefix": "10.201.0.0/18",
+      "gateway": "10.201.0.1",
+      "mtu": 9000,
+      "reserve_first": 1
+    }
+  },
+  "ib_config": {
+    "enabled": false
+  },
+  "nvlink_config": {
+    "enabled": true,
+    "allow_insecure": false,
+    "nmx_c_tls_ca_cert_path": "/var/run/secrets/nico-roots/ca.crt",
+    "nmx_c_tls_authority": "mat-mock.nvidia.com"
+  },
+  "fnn": {
+    "admin_vpc": {
+      "enabled": true,
+      "vpc_vni": 61325,
+      "routing_profile": {
+        "internal": true,
+        "route_target_imports": [
+          {
+            "asn": 4266030000,
+            "vni": 10
+          },
+          {
+            "asn": 4266030000,
+            "vni": 101
+          },
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          }
+        ],
+        "route_targets_on_exports": [
+          {
+            "asn": 4266030000,
+            "vni": 50400
+          }
+        ]
+      }
+    },
+    "routing_profiles": {
+      "INTERNAL": {
+        "internal": true,
+        "tenant_leak_communities_accepted": true,
+        "route_target_imports": [
+          {
+            "asn": 4266030000,
+            "vni": 11
+          },
+          {
+            "asn": 4266030000,
+            "vni": 101
+          },
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          }
+        ],
+        "route_targets_on_exports": [
+          {
+            "asn": 4266030000,
+            "vni": 50200
+          }
+        ]
+      },
+      "MAINTENANCE": {
+        "internal": true,
+        "route_target_imports": [
+          {
+            "asn": 4266030000,
+            "vni": 10
+          },
+          {
+            "asn": 4266030000,
+            "vni": 101
+          },
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          },
+          {
+            "asn": 4266030000,
+            "vni": 121
+          }
+        ],
+        "route_targets_on_exports": [
+          {
+            "asn": 4266030000,
+            "vni": 50300
+          }
+        ]
+      },
+      "EXTERNAL": {
+        "internal": false,
+        "route_target_imports": [
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          }
+        ],
+        "route_targets_on_exports": [
+          {
+            "asn": 4266030000,
+            "vni": 50500
+          }
+        ]
+      },
+      "PRIVILEGED_INTERNAL": {
+        "internal": true,
+        "route_target_imports": [
+          {
+            "asn": 4266030000,
+            "vni": 11
+          },
+          {
+            "asn": 4266030000,
+            "vni": 101
+          },
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          },
+          {
+            "asn": 4266030000,
+            "vni": 900
+          },
+          {
+            "asn": 4266030000,
+            "vni": 1002
+          },
+          {
+            "asn": 4266030000,
+            "vni": 1003
+          }
+        ],
+        "route_targets_on_exports": [
+          {
+            "asn": 4266030000,
+            "vni": 50100
+          },
+          {
+            "asn": 4266030000,
+            "vni": 50200
+          }
+        ]
+      }
+    }
+  },
+  "dpf": {
+    "enabled": true,
+    "docker_image_pull_secret": "nico-pull-secret"
+  }
+}

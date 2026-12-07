@@ -231,7 +231,11 @@ func readyRunCases(t *testing.T, cases []readyCase) {
 				c.site(&f.site)
 			}
 			if c.dpf {
-				f.dpf = struct{}{}
+				// The real DpfSdkOps over a fake Kubernetes API server
+				// (state_dpf_test.go); the site setting stays the case's.
+				enabled := f.site.DpfEnabled
+				newDpfEnv(f, false)
+				f.site.DpfEnabled = enabled
 			}
 			h := readyHost(f, c.dpus)
 			if c.setup != nil {
@@ -277,6 +281,16 @@ func readyRunCases(t *testing.T, cases []readyCase) {
 				c.check(t, f, h)
 			}
 		})
+	}
+}
+
+// readyWantLastMatchAttempt checks that update_sku_status_last_match_attempt
+// recorded an attempt later than `after`.
+func readyWantLastMatchAttempt(t *testing.T, f *fixture, h *testHost, after time.Time) {
+	t.Helper()
+	got := scalar[*time.Time](f, "SELECT (hw_sku_status->>'last_match_attempt')::timestamptz FROM machines WHERE id = $1", h.host.String())
+	if got == nil || !got.After(after) || time.Since(*got) > time.Minute {
+		t.Fatalf("last_match_attempt = %v, want an attempt recorded now", got)
 	}
 }
 
@@ -572,15 +586,6 @@ func TestReadyNotPorted(t *testing.T) {
 			wantErr: "not ported to nico-go: Ready: measurement state check",
 		},
 		{
-			name: "dpu service sync outstanding with a dpf sdk",
-			dpf:  true,
-			setup: func(f *fixture, h *testHost) {
-				readySetHostColumn(f, h, dpfHost)
-				f.exec("INSERT INTO machine_pending_actions (machine_id, kind) VALUES ($1, 'dpu_service_sync')", h.host.String())
-			},
-			wantErr: "not ported to nico-go: Ready: release of the DPF maintenance hold",
-		},
-		{
 			name: "dpf dpu reprovision",
 			dpus: 1,
 			site: func(s *SiteConfig) { s.DpfEnabled = true },
@@ -604,7 +609,7 @@ func TestReadyNotPorted(t *testing.T) {
 			setup: func(f *fixture, h *testHost) {
 				readySetHostColumn(f, h, dpfHost+", bmc_credential_rotation_requested = TRUE")
 			},
-			wantErr: "not ported to nico-go: Ready: BMC rotation of a DPF-ingested host with a DPF SDK",
+			wantErr: "not ported to nico-go: Ready: BMC rotation of a DPF-ingested host whose DPF operator supports per-DPU BMC credentials (dpf_bmc_rotation::start)",
 		},
 	})
 }
@@ -761,9 +766,14 @@ func TestReadyBomValidation(t *testing.T) {
 	}
 	readyRunCases(t, []readyCase{
 		{
-			name:    "no sku, never matched",
-			site:    enabled,
-			wantErr: "not ported to nico-go: Ready: SKU match attempt",
+			// match_sku_for_machine: no stored SKU matches the generated one,
+			// so the attempt is recorded and the host waits for an assignment.
+			name: "no sku, never matched",
+			site: enabled,
+			want: bom(machinemodel.BomValidatingWaitingForSkuAssignment{}),
+			check: func(t *testing.T, f *fixture, h *testHost) {
+				readyWantLastMatchAttempt(t, f, h, time.Time{})
+			},
 		},
 		{
 			name: "no sku, match attempt older than the interval",
@@ -771,7 +781,19 @@ func TestReadyBomValidation(t *testing.T) {
 			setup: func(f *fixture, h *testHost) {
 				readySetHostColumn(f, h, "hw_sku_status = $2::jsonb", status(nil, &old))
 			},
-			wantErr: "not ported to nico-go: Ready: SKU match attempt",
+			want: bom(machinemodel.BomValidatingWaitingForSkuAssignment{}),
+			check: func(t *testing.T, f *fixture, h *testHost) {
+				readyWantLastMatchAttempt(t, f, h, old)
+			},
+		},
+		{
+			// ignore_unassigned_machines: the attempt is still made and
+			// recorded, and the host stays Ready.
+			name: "no sku, never matched, unassigned machines ignored",
+			site: func(s *SiteConfig) { enabled(s); s.Ready.BomValidation.IgnoreUnassignedMachines = true },
+			check: func(t *testing.T, f *fixture, h *testHost) {
+				readyWantLastMatchAttempt(t, f, h, time.Time{})
+			},
 		},
 		{
 			name: "no sku, recent match attempt",
@@ -838,6 +860,43 @@ func TestReadyBomValidation(t *testing.T) {
 			check: func(t *testing.T, f *fixture, h *testHost) {
 				if _, ok := readyMerge(h, machinemodel.HealthReportSkuValidationSource); ok {
 					t.Fatal("sku-validation report written")
+				}
+			},
+		},
+		{
+			// Last, because the stored SKU would match the other cases' hosts.
+			// Case 1.1: a stored SKU matches the host's hardware: the host
+			// goes to UpdatingInventory with a topology update requested,
+			// and no failed attempt is recorded.
+			name: "no sku, a stored sku matches",
+			site: func(s *SiteConfig) { enabled(s); s.Ready.BomValidation.IgnoreUnassignedMachines = true },
+			setup: func(f *fixture, h *testHost) {
+				sku, err := machinedb.SkuGenerateFromMachine(bg, f.pool, h.host.MachineID)
+				if err != nil {
+					f.t.Fatalf("generate sku: %v", err)
+				}
+				sku.ID = "ready-sku-match-" + h.host.MachineID.String()
+				// sku::create takes a savepoint: it needs a transaction.
+				tx, err := f.pool.BeginTx(bg, nil)
+				if err != nil {
+					f.t.Fatal(err)
+				}
+				if err := machinedb.SkuCreate(bg, tx, sku); err != nil {
+					f.t.Fatalf("create sku: %v", err)
+				}
+				if err := tx.Commit(); err != nil {
+					f.t.Fatal(err)
+				}
+			},
+			want: bom(machinemodel.BomValidatingUpdatingInventory{}),
+			check: func(t *testing.T, f *fixture, h *testHost) {
+				status := scalar[*string](f, "SELECT hw_sku_status->>'last_match_attempt' FROM machines WHERE id = $1", h.host.String())
+				if status != nil {
+					t.Fatalf("last_match_attempt = %s, want none recorded", *status)
+				}
+				needed := scalar[bool](f, "SELECT topology_update_needed FROM machine_topologies WHERE machine_id = $1", h.host.String())
+				if !needed {
+					t.Fatal("topology_update_needed = false, want true")
 				}
 			},
 		},
@@ -937,7 +996,8 @@ func TestReadyRotationGates(t *testing.T) {
 			setup: func(f *fixture, h *testHost) {
 				readySetHostColumn(f, h, `dpf = '{"enabled": true, "used_for_ingestion": true}'::jsonb`)
 			},
-			wantErr: "not ported to nico-go: Ready: passive BMC rotation guard of a DPF-ingested host",
+			// uses_dpf: the DPF rotation owns this host's BMC credentials,
+			// so the passive check does not start a rotation.
 		},
 		{
 			name: "host uefi: host lags",

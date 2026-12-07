@@ -191,8 +191,13 @@ func (h *Handler) handleDpuDiscoveringState(ctx context.Context, snap *Snapshot,
 		}
 
 		if snap.HostSnapshot.Row.Dpf.UsedForIngestion {
-			// Core moves every DPU to DPUInit/DpfStates{Provisioning} here.
-			return Outcome{}, notPorted("state DpuDiscoveringState/RebootAllDPUS of a host ingested with DPF (transition to DPUInit/DpfStates/Provisioning; handler/dpf.rs)")
+			next, err := dpuInitNextStateAllDpus(machinemodel.DpuInitStateDpfStates{
+				State: machinemodel.DpfStateProvisioning{},
+			}, snap.ManagedState)
+			if err != nil {
+				return Outcome{}, err
+			}
+			return statecontroller.Transition[State](next), nil
 		}
 
 		for _, d := range snap.DpuSnapshots {
@@ -475,7 +480,7 @@ func (h *Handler) handleDpuInitState(ctx context.Context, snap *Snapshot, dpu *m
 		if hctx.Services.Dpf == nil {
 			return Outcome{}, statecontroller.GenericError(errors.New("DPF state reached but DPF is not configured"))
 		}
-		return Outcome{}, notPorted(fmt.Sprintf("state DPUInit/DpfStates/%T (dpf::handle_dpf_state)", state.State))
+		return h.handleDpfState(ctx, snap, dpu, dpuID, state.State, hctx, hctx.Services.Dpf, params.PowerDownWait)
 
 	case machinemodel.DpuInitStateWaitingForPlatformPowercycle:
 		switch state.Substate.(type) {

@@ -321,8 +321,27 @@ func TestPxeDpuStates(t *testing.T) {
 		pxeWant(t, c.substate, pxeScript(t, s, arm, "10.82.4.10", nil), exit(c.want))
 	}
 	pxeTestSetState(t, s, dpu, `{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"reboothost": {"validation_id": "6f1c2a34-0000-4000-8000-000000000002"}}}}`)
+	pxeWant(t, "validation/reboothost", pxeScript(t, s, arm, "10.82.4.10", nil),
+		exit("MachineValidation { machine_validation: RebootHost { validation_id: MachineValidationId { uuid: 6f1c2a34-0000-4000-8000-000000000002 } } }"))
+	// The remaining BomValidating and Validation states a DPU can PXE boot in.
+	for _, c := range []struct{ state, want string }{
+		{`{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"machinevalidating": {"context": "Discovery", "id": "6f1c2a34-0000-4000-8000-000000000002", "completed": 1, "total": 1}}}}`,
+			`MachineValidation { machine_validation: MachineValidating { context: "Discovery", id: MachineValidationId { uuid: 6f1c2a34-0000-4000-8000-000000000002 }, completed: 1, total: 1, is_enabled: true } }`},
+		{`{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"unlockforbootrepair": {"validation_id": "6f1c2a34-0000-4000-8000-000000000002", "unlock_host_state": {"state": "waitforuefiboot"}}}}}`,
+			`MachineValidation { machine_validation: UnlockForBootRepair { validation_id: MachineValidationId { uuid: 6f1c2a34-0000-4000-8000-000000000002 }, unlock_host_state: WaitForUefiBoot } }`},
+		{`{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"configurebootbios": {"validation_id": "6f1c2a34-0000-4000-8000-000000000002"}}}}`,
+			`MachineValidation { machine_validation: ConfigureBootBios { validation_id: MachineValidationId { uuid: 6f1c2a34-0000-4000-8000-000000000002 }, retry_count: 0 } }`},
+		{`{"state": "bomvalidating", "bom_validating_state": {"MatchingSku": {"reboot_retry_count": null, "machine_validation_context": "Discovery"}}}`,
+			`BomValidating/MatchingSku(BomValidatingContext { machine_validation_context: Some(Discovery), reboot_retry_count: None })`},
+		{`{"state": "bomvalidating", "bom_validating_state": {"UpdatingInventory": {"reboot_retry_count": 2, "machine_validation_context": null}}}`,
+			`BomValidating/UpdatingInventory(BomValidatingContext { machine_validation_context: None, reboot_retry_count: Some(2) })`},
+	} {
+		pxeTestSetState(t, s, dpu, c.state)
+		pxeWant(t, c.state, pxeScript(t, s, arm, "10.82.4.10", nil), exit(c.want))
+	}
+	pxeTestSetState(t, s, dpu, `{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"repairbootconfig": {"validation_id": "6f1c2a34-0000-4000-8000-000000000002", "set_boot_order_info": {"set_boot_order_state": {"state": "setbootorder"}}}}}}`)
 	_, err = pxeGet(s, arm, "10.82.4.10", nil)
-	wantStatus(t, err, codes.Unimplemented, "GetPxeInstructions: Rust Debug text of ValidationState is not ported")
+	wantStatus(t, err, codes.Unimplemented, "GetPxeInstructions: Rust Debug text of MachineValidatingState::RepairBootConfig is not ported")
 }
 
 func TestPxeAssignedReady(t *testing.T) {

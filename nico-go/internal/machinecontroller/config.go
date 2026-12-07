@@ -109,6 +109,10 @@ type SiteConfig struct {
 
 	// DpfEnabled is `[dpf] enabled`.
 	DpfEnabled bool
+	// RackProfileProductFamilies is the `product_family` of every
+	// `[rack_profiles.<ID>]` that sets one, by profile id. The DPF
+	// deployment selection reads it (dpf/deployment.rs host_product_family).
+	RackProfileProductFamilies map[string]string
 	// SpdmEnabled is the site's `spdm_enabled`.
 	SpdmEnabled bool
 	// AstraEnabled is the site-wide enable for the Astra NIC path.

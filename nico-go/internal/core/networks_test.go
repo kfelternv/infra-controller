@@ -853,11 +853,6 @@ func TestNetworksSeedRejections(t *testing.T) {
 	_, err := s.CreateInitialNetworks(ctx, with("seedtest-vpcattached", vpc))
 	seedTestCode(t, err, codes.Unimplemented, "VPC-attached initial networks")
 
-	fnn := with("seedtest-fnn", good)
-	fnn.AdminFnnEnabled = true
-	_, err = s.CreateInitialNetworks(ctx, fnn)
-	seedTestCode(t, err, codes.Unimplemented, "admin FNN")
-
 	overlap := base
 	overlap.TenantPrefixOverlapEnabled = true
 	_, err = s.CreateInitialNetworks(ctx, overlap)

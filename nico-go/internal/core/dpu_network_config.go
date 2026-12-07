@@ -4,11 +4,18 @@ import "net/netip"
 
 // DpuNetworkConfig is the part of Core's runtime config GetManagedHostNetworkConfig and RecordDpuNetworkStatus read.
 //
-// Not configurable here, and therefore always Core's "unset": `fnn` (FNN on
-// the admin network, VPC loopbacks, route targets),
+// Not configurable here, and therefore always Core's "unset":
 // `network_security_group.policy_overrides`, `bgp_leaf_session_password`,
 // `host_health` and the DPF deployment list.
 type DpuNetworkConfig struct {
+	// Fnn is `[fnn]`; nil is Core's `None`. See dpu_network_fnn.go for what
+	// of it is ported.
+	Fnn *FnnConfig
+	// SiteFabricNullRoutesSet is true when `site_fabric_null_routes` is set.
+	// The FNN null routes of such a site are not ported and answer
+	// Unimplemented.
+	SiteFabricNullRoutesSet bool
+
 	// BuildVersion is carbide_version::v!(build_version): Core's own build
 	// version, compared with the DPU agent's by the agent upgrade policy.
 	BuildVersion string

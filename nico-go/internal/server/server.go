@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -99,6 +100,27 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	// The keys of config_scale.go: Core's own validation, then the values
+	// that turn on behaviour this port does not have.
+	if err := cfg.scaleValidate(); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if err := cfg.scaleUnported(); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	cfg.scaleNotStarted()
+	routeServers, err := cfg.routeServers()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	initialUpgradePolicy, err := cfg.initialDpuAgentUpgradePolicy()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	machineValidationStartup, err := cfg.machineValidationStartupConfig()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	bluefieldRules, err := machinecreator.NewHostBlueFieldRules(nil)
 	if err != nil {
 		return err
@@ -154,12 +176,38 @@ func Run(ctx context.Context, opts Options) error {
 	if err := forge.DefineResourcePools(ctx, seedConfig); err != nil {
 		return fmt.Errorf("define resource pools: %w", err)
 	}
+	// setup.rs:525 and :620: the configured route servers, then the
+	// mandatory pools.
+	if err := forge.ReplaceConfigRouteServers(ctx, routeServers); err != nil {
+		return fmt.Errorf("replace route servers: %w", err)
+	}
+	if err := forge.CheckCommonPools(ctx); err != nil {
+		return err
+	}
+	networksSeeded := false
 	if len(seedConfig.Networks) > 0 {
 		seeded, err := forge.CreateInitialNetworks(ctx, seedConfig)
 		if err != nil {
 			return fmt.Errorf("create initial networks: %w", err)
 		}
+		networksSeeded = seeded
 		slog.Info("Initial networks checked", "seeded", seeded, "networks", len(seedConfig.Networks))
+	}
+	// setup.rs:2030-2040: the admin VPC of an FNN site, else the retained
+	// routing audit; then SVI addresses for segments attached to FNN VPCs.
+	if seedConfig.AdminFnnEnabled {
+		if err := forge.CreateConfiguredAdminVpc(ctx, seedConfig, networksSeeded); err != nil {
+			return fmt.Errorf("create admin VPC: %w", err)
+		}
+	} else if err := forge.ValidateRetainedState(ctx, seedConfig); err != nil {
+		return fmt.Errorf("validate retained state: %w", err)
+	}
+	if err := forge.UpdateNetworkSegmentsSviIP(ctx); err != nil {
+		return fmt.Errorf("update network segment SVI addresses: %w", err)
+	}
+	// setup.rs:2041.
+	if err := forge.StoreInitialDpuAgentUpgradePolicy(ctx, initialUpgradePolicy); err != nil {
+		return fmt.Errorf("store initial DPU agent upgrade policy: %w", err)
 	}
 	registry, err := resourcepool.LoadRegistry(ctx, pool)
 	if err != nil {
@@ -174,6 +222,14 @@ func Run(ctx context.Context, opts Options) error {
 	defer credentialResources.Close()
 	credentialManager := credentialResources.CredentialManager
 
+	// --- RMS client and component manager (componentmanager.go) --------------
+	componentManager, err := buildComponentManager(cfg, pool)
+	if err != nil {
+		return fmt.Errorf("component manager: %w", err)
+	}
+	defer componentManager.Close()
+	forge.SetCredentialRotation(componentManager.credentialRotation(credentialManager))
+
 	// --- work locks and metrics ---------------------------------------------
 	workLocks, err := worklock.Start(ctx, databaseURL, worklock.DefaultKeepaliveConfig(), worklock.PoolOptions{})
 	if err != nil {
@@ -181,6 +237,13 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer workLocks.Shutdown()
 	meter := statecontroller.NewMeter()
+
+	// --- DPF (setup.rs:778) -------------------------------------------------
+	dpfSDK, err := initializeDpfSdk(ctx, cfg, pool, credentialManager,
+		secretsConfig.BmcSiteWideRootSource == secrets.BmcRootSourceLocal)
+	if err != nil {
+		return err
+	}
 
 	// --- BMC access ---------------------------------------------------------
 	// `site_explorer.bmc_proxy` is one setting shared by every Redfish
@@ -192,7 +255,7 @@ func Run(ctx context.Context, opts Options) error {
 		DynamicBMCProxy:         bmcProxy,
 		ExploreDriveFirmware:    explorerConfig.ExploreDriveFirmware,
 		HostSerialRules:         explorerConfig.HostSerialRules,
-		DpfPerDpuBmcCredentials: cfg.dpfEnabled(),
+		DpfPerDpuBmcCredentials: dpfSDK != nil && dpfSDK.SupportsPerDpuBmcCredentials(),
 	})
 	if err != nil {
 		return err
@@ -212,12 +275,8 @@ func Run(ctx context.Context, opts Options) error {
 			SwitchAndPowerShelfPassInterval: explorerConfig.SwitchAndPowerShelfPassInterval,
 			AdminFnnEnabled:                 explorerConfig.AdminFnnEnabled,
 			RetainedBootInterfaceWindow:     explorerConfig.RetainedBootInterfaceWindow,
-			// Core: `dpf.enabled && dpf_sdk.is_some()`. The DPF SDK (the
-			// Kubernetes client of the DPF operator) is not ported, so the
-			// machine controller cannot yet act on a DPF-enabled host; the
-			// flag follows the config so machines are created as Core
-			// creates them.
-			DpfEnabledAtSite: cfg.dpfEnabled(),
+			// Core: `dpf.enabled && dpf_sdk.is_some()`.
+			DpfEnabledAtSite: cfg.dpfEnabled() && dpfSDK != nil,
 		},
 		Registry: registry,
 		Pools: &resourcepool.DpuPools{
@@ -310,6 +369,8 @@ func Run(ctx context.Context, opts Options) error {
 		WorkLock:    workLocks,
 		NtpServers:  ntpServers,
 		Credentials: credentialManager,
+		// with_component_manager (setup.rs:2830)
+		ComponentManager: componentManager.preingestion(credentialManager),
 	})
 
 	// --- dynamic settings (SetDynamicConfig) --------------------------------
@@ -324,9 +385,8 @@ func Run(ctx context.Context, opts Options) error {
 
 	// --- machine state controller -------------------------------------------
 	// setup.rs:2330: the machine state handler drives created machines from
-	// their first controller state to Ready. The switch, power shelf and
-	// rack state controllers are not ported: those objects stay in the state
-	// they are created in.
+	// their first controller state to Ready. The power shelf, rack and
+	// switch state controllers start after it (rackcontrollers.go).
 	//
 	// It runs on its own context so that on shutdown it stops after the
 	// gRPC server has stopped taking requests.
@@ -341,9 +401,8 @@ func Run(ctx context.Context, opts Options) error {
 			DB:          pool,
 			BMC:         actionsPool,
 			Credentials: credentialManager,
-			// Dpf is Core's dpf_sdk, the Kubernetes client of the DPF
-			// operator, which is not ported: nil is Core's `None`.
-			Dpf: nil,
+			// Dpf is Core's dpf_sdk; nil is Core's `None` (DPF disabled).
+			Dpf: dpfOperations(controllerCtx, dpfSDK, pool, credentialManager),
 		},
 		Site:  machineSite,
 		Meter: meter,
@@ -355,6 +414,22 @@ func Run(ctx context.Context, opts Options) error {
 		stopController()
 		machineController.Wait()
 	}()
+
+	// --- power shelf, rack and switch state controllers ---------------------
+	rackScale, err := startRackScaleControllers(controllerCtx, cfg, pool, workLocks, credentialManager, actionsPool, meter, componentManager)
+	defer func() {
+		stopController()
+		rackScale.Wait()
+	}()
+	if err != nil {
+		return err
+	}
+
+	// setup.rs:2881: with the controllers started, the stored machine
+	// validation tests take their enabled flags from the config.
+	if err := forge.ApplyMachineValidationConfigOnStartup(ctx, machineValidationStartup); err != nil {
+		return fmt.Errorf("apply machine validation config: %w", err)
+	}
 
 	// --- listeners ----------------------------------------------------------
 	grpcOptions := []grpc.ServerOption{
@@ -395,8 +470,16 @@ func Run(ctx context.Context, opts Options) error {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-			meter.WritePrometheus(w)
-			workLocks.Failures().WritePrometheus(w)
+			// `alt_metric_prefix`: Core's metric families a second time
+			// under the alternative prefix (config_scale.go).
+			var text bytes.Buffer
+			meter.WritePrometheus(&text)
+			workLocks.Failures().WritePrometheus(&text)
+			if cfg.AltMetricPrefix != nil {
+				_, _ = w.Write(altMetricPrefix(text.Bytes(), *cfg.AltMetricPrefix))
+			} else {
+				_, _ = w.Write(text.Bytes())
+			}
 			writePoolStats(w, pool)
 		})
 		metricsServer = &http.Server{Addr: metricsEndpoint, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -462,6 +545,19 @@ func serverTLS(cfg *Config, opts Options) (*tls.Config, error) {
 		roots := x509.NewCertPool()
 		if !roots.AppendCertsFromPEM(pem) {
 			return nil, errors.New("client CA holds no certificate")
+		}
+		// `tls.admin_root_cafile_path` (listener.rs:176 get_tls_acceptor):
+		// its certificates join the same client trust store. A file that
+		// does not exist adds none; any other failure refuses to start.
+		if cfg.TLS != nil && cfg.TLS.AdminRootCafilePath != "" {
+			adminPem, err := os.ReadFile(cfg.TLS.AdminRootCafilePath)
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+			case err != nil:
+				return nil, fmt.Errorf("read admin client CA: %w", err)
+			case !roots.AppendCertsFromPEM(adminPem):
+				return nil, errors.New("admin client CA holds no certificate")
+			}
 		}
 		out.ClientCAs, out.ClientAuth = roots, tls.RequireAndVerifyClientCert
 	}

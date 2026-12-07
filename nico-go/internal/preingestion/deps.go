@@ -228,12 +228,11 @@ func (m *Manager) handleTransitionFromBmcTimeSync(ctx context.Context, endpoint 
 	return m.checkFirmwareVersionsBelowPreingestion(ctx, endpoint, repeatFirmwareCheck)
 }
 
-// rotateSwitchNvosPassword is rotate_switch_nvos_password up to its
-// dependency check. Core's component manager (the NV switch backend) is not
-// ported, so this manager is always in Core's "no component manager
-// configured" position and returns Core's error for it. The claim, rotate and
-// complete steps behind that check are not ported.
-func (m *Manager) rotateSwitchNvosPassword(ctx context.Context, endpoint *explorermodel.ExploredEndpoint, _ explorermodel.NvosPasswordRotationState) error {
+// rotateSwitchNvosPassword is rotate_switch_nvos_password. Without
+// Options.ComponentManager this manager is in Core's "no component manager
+// configured" position and returns Core's error for it; with one, the claim,
+// rotate and complete steps run (nvos_password_rotation.go).
+func (m *Manager) rotateSwitchNvosPassword(ctx context.Context, endpoint *explorermodel.ExploredEndpoint, state explorermodel.NvosPasswordRotationState) error {
 	bmcMac, found, err := findInterfaceMacByIP(ctx, m.db, endpoint.Address)
 	if err != nil {
 		return databaseError(err)
@@ -252,7 +251,10 @@ func (m *Manager) rotateSwitchNvosPassword(ctx context.Context, endpoint *explor
 		return internalError(fmt.Sprintf(
 			"Switch %s already exists for BMC %s; NVOS password preingestion must finish before switch creation", switchID, bmcMac))
 	}
-	return internalError("NVOS password rotation dependencies are unavailable")
+	if m.componentManager == nil {
+		return internalError("NVOS password rotation dependencies are unavailable")
+	}
+	return m.rotateSwitchNvosPasswordWith(ctx, m.componentManager, endpoint, bmcMac, state)
 }
 
 // startRackFirmware is start_rack_firmware with no rack firmware

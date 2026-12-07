@@ -41,7 +41,7 @@ func TestVersion(t *testing.T) {
 	}
 
 	_, err = s.Version(context.Background(), &pb.VersionRequest{DisplayConfig: true})
-	wantStatus(t, err, codes.Unimplemented, "Version: display_config=true (the runtime config as rpc::RuntimeConfig) is not ported")
+	wantStatus(t, err, codes.Unimplemented, "Version: display_config=true: this process did not provide its runtime config (core.Config.Runtime)")
 }
 
 func TestDurstrParse(t *testing.T) {

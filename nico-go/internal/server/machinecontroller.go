@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/NVIDIA/infra-controller/nico-go/internal/dpf"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/machinecontroller"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/machinemodel"
 )
@@ -75,11 +76,9 @@ type BomValidationConfig struct {
 	AutoGenerateMissingSkuInterval     *Duration `json:"auto_generate_missing_sku_interval"`
 }
 
-// DpfConfig is `[dpf]`; `enabled` and `dpu_service_sync_enabled` are read.
-type DpfConfig struct {
-	Enabled               bool  `json:"enabled"`
-	DpuServiceSyncEnabled *bool `json:"dpu_service_sync_enabled"`
-}
+// DpfConfig is `[dpf]`: Core's DpfConfig (cfg/file.rs:2125) with its key
+// names and defaults. The DPF initialization (internal/dpf) reads it.
+type DpfConfig = dpf.InitDpfConfig
 
 // EwethersConfig is `[ewethers_config]`; `enabled` and `astra_enabled` are
 // read (CarbideConfig::is_ewethers_enabled, is_astra_enabled).
@@ -92,6 +91,14 @@ type EwethersConfig struct {
 // DPU firmware models are Core's defaults (`impl Default for DpuConfig`).
 type DpuConfig struct {
 	DpuEnableSecureBoot bool `json:"dpu_enable_secure_boot"`
+	// The DPU NIC firmware update settings are read by the
+	// MachineUpdateManager and by DPU reprovisioning, neither of which is
+	// ported (config_scale.go scaleNotStarted). `num_of_vfs` is read by DPF
+	// and by GetCloudInitInstructions.
+	DpuNicFirmwareInitialUpdateEnabled     *bool    `json:"dpu_nic_firmware_initial_update_enabled"`
+	DpuNicFirmwareReprovisionUpdateEnabled *bool    `json:"dpu_nic_firmware_reprovision_update_enabled"`
+	DpuNicFirmwareUpdateVersions           []string `json:"dpu_nic_firmware_update_versions"`
+	NumOfVfs                               *uint32  `json:"num_of_vfs"`
 }
 
 // machineControllerSiteConfig builds the machine state handler's site config:
@@ -169,6 +176,11 @@ func (c *Config) machineControllerSiteConfig() (machinecontroller.SiteConfig, er
 	if c.Dpf != nil {
 		out.Ready.DpuServiceSyncEnabled = deref(c.Dpf.DpuServiceSyncEnabled, out.Ready.DpuServiceSyncEnabled)
 	}
+	families, err := c.rackProfileProductFamilies()
+	if err != nil {
+		return out, err
+	}
+	out.RackProfileProductFamilies = families
 	out.SpdmEnabled = c.Spdm != nil && c.Spdm.Enabled
 	if e := c.EwethersConfig; e != nil {
 		out.Dpu.EwethersEnabled = e.Enabled

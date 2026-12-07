@@ -39,15 +39,15 @@ func advertisedBuildCapabilities() []pb.BuildCapability {
 	}
 }
 
-// Version is handlers::api::version (api.rs:34).
-//
-// Not ported: `display_config = true`. Core answers it with its whole
-// redacted runtime config converted to rpc::RuntimeConfig
-// (`impl From<CarbideConfig> for rpc::RuntimeConfig`) and the resolved site
-// fabric null routes; nico-go holds no CarbideConfig to convert.
+// Version is handlers::api::version (api.rs:34). `display_config = true` adds
+// the runtime config (api_version_config.go).
 func (s *Server) Version(ctx context.Context, req *pb.VersionRequest) (*pb.BuildInfo, error) {
+	var runtimeConfig *pb.RuntimeConfig
 	if req.GetDisplayConfig() {
-		return nil, unimplemented("Version: display_config=true (the runtime config as rpc::RuntimeConfig) is not ported")
+		var err error
+		if runtimeConfig, err = s.runtimeConfig(ctx); err != nil {
+			return nil, err
+		}
 	}
 	b := s.cfg.Build
 	return &pb.BuildInfo{
@@ -58,6 +58,7 @@ func (s *Server) Version(ctx context.Context, req *pb.VersionRequest) (*pb.Build
 		BuildUser:     b.BuildUser,
 		BuildHostname: b.BuildHostname,
 		Capabilities:  advertisedBuildCapabilities(),
+		RuntimeConfig: runtimeConfig,
 	}, nil
 }
 

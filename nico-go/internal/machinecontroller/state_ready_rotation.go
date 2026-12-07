@@ -104,6 +104,14 @@ func readyBmcRotationForceRequested(snap *Snapshot) bool {
 	return false
 }
 
+// readyUsesDpf is uses_dpf (rotation.rs:76). Core's
+// dpf_per_dpu_bmc_credentials is
+// `dpf_sdk.is_some_and(|sdk| sdk.supports_per_dpu_bmc_credentials())`.
+func readyUsesDpf(snap *Snapshot, hctx *HandlerContext) bool {
+	return snap.HostSnapshot.Row.Dpf.UsedForIngestion &&
+		hctx.Services.Dpf != nil && hctx.Services.Dpf.SupportsPerDpuBmcCredentials()
+}
+
 // readyBmcRotationNeeded is bmc_rotation_needed (rotation.rs:87).
 func (h *Handler) readyBmcRotationNeeded(ctx context.Context, snap *Snapshot, hctx *HandlerContext) (bool, error) {
 	machines := append([]*machinemodel.Machine{snap.HostSnapshot}, snap.DpuSnapshots...)
@@ -121,10 +129,8 @@ func (h *Handler) readyBmcRotationNeeded(ctx context.Context, snap *Snapshot, hc
 		}
 	}
 
-	// uses_dpf (rotation.rs:76): dpf_per_dpu_bmc_credentials comes from the
-	// DPF SDK, which is not ported.
-	if snap.HostSnapshot.Row.Dpf.UsedForIngestion && hctx.Services.Dpf != nil {
-		return false, notPorted("Ready: passive BMC rotation guard of a DPF-ingested host with a DPF SDK (rotation::uses_dpf: DpfOperations::supports_per_dpu_bmc_credentials)")
+	if readyUsesDpf(snap, hctx) {
+		return false, nil
 	}
 
 	// NICo only configures the service BMC account on BF4s and only BF4s

@@ -53,8 +53,18 @@ type Config struct {
 	MachineValidation MachineValidationConfig
 	DpuNetwork        DpuNetworkConfig
 
+	// MachineRead is the config of the machine read handlers
+	// (find_machines.go, find_host_states.go): `host_health`,
+	// `machine_state_controller.failure_retry_time` and `firmware_global`.
+	// The zero value is Core's defaults.
+	MachineRead MachineReadConfig
+
 	// Build is what the Version RPC reports (api_version.go).
 	Build BuildInfo
+	// Runtime is the rest of the runtime config that Version reports for
+	// `display_config = true` (api_version_config.go). nil: Version answers
+	// Unimplemented for display_config.
+	Runtime *RuntimeConfigSource
 	// Firmware is `runtime_config.get_firmware_config()`: the configured
 	// host and DPU firmware GetDesiredFirmwareVersions reports
 	// (firmware_desired.go). nil is a config without firmware models.
@@ -101,6 +111,9 @@ type Server struct {
 
 	// dynamic is Core's `api.dynamic_settings` (api_version.go).
 	dynamic atomic.Pointer[DynamicSettings]
+
+	// credentialRotation is what RotateCredential uses (credential_rotation.go).
+	credentialRotation atomic.Pointer[CredentialRotationDeps]
 }
 
 // New returns a Server on an open pool whose schema is already migrated.

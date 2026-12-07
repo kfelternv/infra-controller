@@ -2,6 +2,7 @@ package bmcexplorer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -848,9 +849,10 @@ func TestControllerDell(t *testing.T) {
 		}
 		_, err = a.PollIdracJob(ctx, "JID_999999999999")
 		ctlWantHTTP(t, "PollIdracJob of an unknown job", err, http.StatusNotFound)
-		_, err = a.BootController(ctx)
-		if actionErr := ctlActionErr(err); actionErr == nil || actionErr.Kind != ActionErrUnported {
-			t.Errorf("BootController: got %v, want the unported error", err)
+		// The mock R750 serves an empty Storage collection: no BOSS
+		// controller.
+		if controller, err := a.BootController(ctx); err != nil || controller != nil {
+			t.Errorf("BootController = %v, %v; want none", controller, err)
 		}
 		if ok, err := a.AcPowerCycleSupported(ctx); err != nil {
 			t.Errorf("AcPowerCycleSupported: %v", err)
@@ -1125,4 +1127,88 @@ func TestControllerPure(t *testing.T) {
 	if ctlErr(nil) != nil {
 		t.Errorf("ctlErr(nil) is not a nil error")
 	}
+}
+
+// TestDellBootController: dell::Bmc::get_boss_controller against a Storage
+// collection without and with a BOSS controller, with the drive counts its
+// own resource can report.
+func TestDellBootController(t *testing.T) {
+	const storage = "/Systems/System.Embedded.1/Storage"
+	collection := func(ids ...string) actReply {
+		body, err := json.Marshal(actMembers("/redfish/v1"+storage, ids...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return actReply{status: 200, body: string(body)}
+	}
+	two := 2
+	zero := 0
+	type want struct {
+		controller *BootController
+	}
+	tests := []struct {
+		name   string
+		routes map[string]actReply
+		want   want
+	}{
+		{name: "empty storage collection",
+			routes: map[string]actReply{"GET " + storage: collection()}},
+		{name: "no BOSS controller",
+			routes: map[string]actReply{"GET " + storage: collection("RAID.Integrated.1-1", "AHCI.Embedded.1-1")}},
+		{name: "BOSS controller with two drives",
+			routes: map[string]actReply{
+				"GET " + storage:                   collection("AHCI.Embedded.1-1", "BOSS.SL.14-1"),
+				"GET " + storage + "/BOSS.SL.14-1": {status: 200, body: `{"Id":"BOSS.SL.14-1","Drives":[{"@odata.id":"/d/0"},{"@odata.id":"/d/1"}]}`},
+			},
+			want: want{controller: &BootController{ID: "BOSS.SL.14-1", DriveCount: &two}}},
+		{name: "BOSS controller with no drives",
+			routes: map[string]actReply{
+				"GET " + storage:                   collection("BOSS.SL.14-1"),
+				"GET " + storage + "/BOSS.SL.14-1": {status: 200, body: `{"Id":"BOSS.SL.14-1","Drives":[]}`},
+			},
+			want: want{controller: &BootController{ID: "BOSS.SL.14-1", DriveCount: &zero}}},
+		{name: "BOSS controller that reports no Drives key",
+			routes: map[string]actReply{
+				"GET " + storage:                   collection("BOSS.SL.14-1"),
+				"GET " + storage + "/BOSS.SL.14-1": {status: 200, body: `{"Id":"BOSS.SL.14-1"}`},
+			},
+			want: want{controller: &BootController{ID: "BOSS.SL.14-1"}}},
+		{name: "BOSS controller whose resource cannot be read keeps its id",
+			routes: map[string]actReply{
+				"GET " + storage:                   collection("BOSS.SL.14-1"),
+				"GET " + storage + "/BOSS.SL.14-1": {status: 500, body: `{"error":{}}`},
+			},
+			want: want{controller: &BootController{ID: "BOSS.SL.14-1"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newActFake(t, "Dell", "Integrated Dell Remote Access Controller")
+			for key, reply := range tt.routes {
+				f.routes[key] = reply
+			}
+			a := f.client(t)
+			if a.impl != implDell {
+				t.Fatalf("implementation %s, want dell", implNames[a.impl])
+			}
+			got, err := a.BootController(context.Background())
+			if err != nil {
+				t.Fatalf("BootController: %v", err)
+			}
+			switch {
+			case (got == nil) != (tt.want.controller == nil):
+				t.Fatalf("BootController = %+v, want %+v", got, tt.want.controller)
+			case got == nil:
+			case got.ID != tt.want.controller.ID, (got.DriveCount == nil) != (tt.want.controller.DriveCount == nil),
+				got.DriveCount != nil && *got.DriveCount != *tt.want.controller.DriveCount:
+				t.Errorf("BootController = %+v (drives %v), want %+v (drives %v)", got, ctlDeref(got.DriveCount), tt.want.controller, ctlDeref(tt.want.controller.DriveCount))
+			}
+		})
+	}
+
+	t.Run("storage collection cannot be read", func(t *testing.T) {
+		f := newActFake(t, "Dell", "Integrated Dell Remote Access Controller")
+		a := f.client(t)
+		_, err := a.BootController(context.Background())
+		ctlWantHTTP(t, "BootController", err, http.StatusNotFound)
+	})
 }

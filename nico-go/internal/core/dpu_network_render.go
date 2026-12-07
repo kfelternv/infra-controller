@@ -7,6 +7,7 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"sort"
 
@@ -20,7 +21,8 @@ import (
 // crates/api-core/src/ethernet_virtualization.rs:404 (admin_network).
 //
 // Ported: a managed host without an instance, which is always on the admin
-// network, with FNN not configured. Not ported, answered with Unimplemented:
+// network, without FNN or with FNN on the admin network (`fnn.admin_vpc`,
+// see dpu_network_fnn.go). Not ported, answered with Unimplemented:
 // a host with an instance (tenant interfaces, VPC, NSG, extension services,
 // service interfaces, the nested Instance), the service-VPC slot inventory
 // of a DPF-ingested host when `service_vpc_slot_count` is not zero, and the
@@ -127,9 +129,11 @@ func dpunetDomainName(ctx context.Context, q seedQuerier, id string) (name strin
 }
 
 // dpunetAdminNetwork is ethernet_virtualization::admin_network
-// (ethernet_virtualization.rs:404) with FNN off: the admin interface config
-// of the host and the id of the host interface attached to the DPU.
-func dpunetAdminNetwork(ctx context.Context, tx *sql.Tx, snapshot *machinemodel.ManagedHostStateSnapshot, dpuID machinemodel.DpuMachineID, booturl *string) (*pb.FlatInterfaceConfig, string, error) {
+// (ethernet_virtualization.rs:404) without a VPC/VRF loopback: the admin
+// interface config of the host and the id of the host interface attached to
+// the DPU.
+func dpunetAdminNetwork(ctx context.Context, tx *sql.Tx, snapshot *machinemodel.ManagedHostStateSnapshot, dpuID machinemodel.DpuMachineID, options dpunetAdminNetworkOptions) (*pb.FlatInterfaceConfig, string, error) {
+	fnnEnabled := options.FnnEnabled
 	adminSegments, err := dpunetAdminSegments(ctx, tx)
 	if err != nil {
 		return nil, "", dbErr(err)
@@ -181,7 +185,7 @@ func dpunetAdminNetwork(ctx context.Context, tx *sql.Tx, snapshot *machinemodel.
 			break
 		}
 	}
-	if prefix == nil {
+	if prefix == nil && !fnnEnabled {
 		return nil, "", internalf("admin network segment '%s' has no IPv4 network prefix", adminSegment.ID)
 	}
 
@@ -198,49 +202,102 @@ func dpunetAdminNetwork(ctx context.Context, tx *sql.Tx, snapshot *machinemodel.
 	}
 
 	var address *netip.Addr
-	for i := range active.Addresses {
-		if a := active.Addresses[i].Addr; a.Is4() {
-			address = &a
-			break
+	if prefix != nil {
+		for i := range active.Addresses {
+			if a := active.Addresses[i].Addr; a.Is4() {
+				address = &a
+				break
+			}
+		}
+		if address == nil {
+			return nil, "", invalidArg("no IPv4 address found on primary host admin interface %s", active.ID)
 		}
 	}
-	if address == nil {
-		return nil, "", invalidArg("no IPv4 address found on primary host admin interface %s", active.ID)
+
+	var sviIP *string
+	if fnnEnabled {
+		var err error
+		if sviIP, err = dpunetResolveSviIP(prefix, "svi_ip"); err != nil {
+			return nil, "", err
+		}
 	}
-	// Admin host routes advertise one machine, not the containing segment.
-	addressPrefix := netip.PrefixFrom(*address, 32).String()
+
+	// The agent installs the segment network address as the IPv6 VRR. Host,
+	// SVI and VRR therefore have distinct in-prefix roles. Incomplete IPv6 is
+	// left out only when a valid IPv4 admin response remains usable.
+	var (
+		ipv6Config        *pb.FlatInterfaceIpv6Config
+		ipv6SegmentPrefix *string
+	)
+	if fnnEnabled {
+		var err error
+		if ipv6Config, ipv6SegmentPrefix, err = dpunetAdminIPv6(adminSegment, active); err != nil {
+			return nil, "", err
+		}
+	}
+	if address == nil && ipv6Config == nil {
+		return nil, "", internalf("no complete IPv6 configuration found on primary host admin interface %s in segment %s",
+			active.ID, adminSegment.ID)
+	}
+
+	var vpcVni uint32
+	if fnnEnabled {
+		var err error
+		if vpcVni, err = dpunetAdminVpcVni(ctx, tx, adminSegment); err != nil {
+			return nil, "", err
+		}
+		// RenderLoopbacks::address (vpc_dpu_loopback.rs:106) returns None
+		// with `fnn.use_vpc_vrf_loopback` off: no tenant VRF loopback.
+	}
 
 	cfg := &pb.FlatInterfaceConfig{
-		FunctionType:    pb.InterfaceFunctionType_PHYSICAL_FUNCTION,
-		Ip:              ptrTo(address.String()),
-		InterfacePrefix: &addressPrefix,
-		VpcPrefixes:     []string{},
-		Prefix:          ptrTo(prefix.Prefix.String()),
-		Fqdn:            active.Hostname + "." + domain,
-		Booturl:         booturl,
-		IsL2Segment:     true,
+		FunctionType:        pb.InterfaceFunctionType_PHYSICAL_FUNCTION,
+		VpcVni:              vpcVni,
+		VpcPrefixes:         []string{},
+		Fqdn:                active.Hostname + "." + domain,
+		Booturl:             options.Booturl,
+		SviIp:               sviIP,
+		IsL2Segment:         !(fnnEnabled && options.L3Only),
+		Ipv6InterfaceConfig: ipv6Config,
+	}
+	if address != nil {
+		// Admin host routes advertise one machine, not the containing segment.
+		addressPrefix := netip.PrefixFrom(*address, 32).String()
+		cfg.Ip = ptrTo(address.String())
+		cfg.InterfacePrefix = &addressPrefix
+		if fnnEnabled {
+			cfg.VpcPrefixes = []string{addressPrefix}
+		}
 	}
 	if adminSegment.VlanID != nil {
 		// `vlan_id.unwrap_or_default() as u32`
 		cfg.VlanId = uint32(int32(*adminSegment.VlanID))
 	}
-	if prefix.Gateway != nil {
-		// NetworkPrefix::gateway_cidr: the gateway with the segment's
-		// prefix length.
-		cfg.Gateway = ptrTo(fmt.Sprintf("%s/%d", *prefix.Gateway, prefix.Prefix.Bits()))
+	if fnnEnabled && adminSegment.Vni != nil {
+		// `vni.unwrap_or_default() as u32`
+		cfg.Vni = uint32(*adminSegment.Vni)
+	}
+	if prefix != nil {
+		cfg.Prefix = ptrTo(prefix.Prefix.String())
+		if prefix.Gateway != nil {
+			// NetworkPrefix::gateway_cidr: the gateway with the segment's
+			// prefix length.
+			cfg.Gateway = ptrTo(fmt.Sprintf("%s/%d", *prefix.Gateway, prefix.Prefix.Bits()))
+		}
 	}
 	if adminSegment.MTU >= 0 {
 		cfg.Mtu = ptrTo(uint32(adminSegment.MTU))
 	}
+	if options.RoutingProfile != nil {
+		profile, err := options.RoutingProfile.ToRPC(&vpcVni)
+		if err != nil {
+			return nil, "", failedPrecondition("%s", err)
+		}
+		cfg.VpcRoutingProfile = profile
+	}
 	// interface_address_configs: the family-neutral mirror of the legacy
-	// IPv4 fields.
-	cfg.Addresses = []*pb.InterfaceAddressConfig{{
-		AddressFamily:   pb.AddressFamily_ADDRESS_FAMILY_V4,
-		Ip:              cfg.GetIp(),
-		InterfacePrefix: cfg.GetInterfacePrefix(),
-		Prefix:          cfg.GetPrefix(),
-		Gateway:         cfg.Gateway,
-	}}
+	// fields.
+	cfg.Addresses = dpunetInterfaceAddressConfigs(cfg, ipv6SegmentPrefix)
 	return cfg, string(iface.ID), nil
 }
 
@@ -490,15 +547,38 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 			}
 		}
 
-		adminInterface, hostInterfaceID, err := dpunetAdminNetwork(ctx, tx, snapshot, dpuID, booturl)
+		// If FNN config is enabled, it is used on the admin network
+		// (dpu.rs:633).
+		virtualization := pb.VpcVirtualizationType_ETHERNET_VIRTUALIZER
+		adminOptions := dpunetAdminNetworkOptions{Booturl: booturl}
+		if admin := s.enabledAdminFnn(); admin != nil {
+			if cfg.Fnn.UseVpcVrfLoopback {
+				return unimplemented("GetManagedHostNetworkConfig: VPC/VRF loopback of the admin VPC (fnn.use_vpc_vrf_loopback) is not ported")
+			}
+			virtualization = pb.VpcVirtualizationType_FNN
+			adminOptions.FnnEnabled, adminOptions.L3Only, adminOptions.RoutingProfile = true, admin.L3Only, &admin.RoutingProfile
+		}
+		isFnn := virtualization == pb.VpcVirtualizationType_FNN
+
+		adminInterface, hostInterfaceID, err := dpunetAdminNetwork(ctx, tx, snapshot, dpuID, adminOptions)
 		if err != nil {
 			return err
+		}
+
+		// If admin network is in use and is fnn, use admin network's
+		// vpc_vni (dpu.rs:680).
+		var vpcVni *uint32
+		if adminInterface.VpcVni != 0 {
+			vpcVni = ptrTo(adminInterface.VpcVni)
 		}
 
 		// build_consolidated_network_config (dpu.rs:89): shared fields
 		// from the host, the loopback from the DPU. The IPv6 loopback is
 		// sent to FNN agents only.
 		networkConfig := &pb.ManagedHostNetworkConfig{LoopbackIp: loopback.Addr.String()}
+		if v6, ok := dpu.LoopbackIPv6(); ok && isFnn {
+			networkConfig.LoopbackIpV6 = ptrTo(v6.String())
+		}
 		if q := host.NetworkConfig.Value.QuarantineState; q != nil {
 			// The only mode is BlockAllTraffic.
 			networkConfig.QuarantineState = &pb.ManagedHostQuarantineState{
@@ -506,7 +586,23 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 			}
 		}
 
-		denyPrefixes := dpunetIPv4Strings(cfg.DenyPrefixes)
+		// dpu.rs:942: an FNN DPU announces its own ASN.
+		asn := cfg.Asn
+		if isFnn {
+			if dpu.Row.Asn == nil {
+				slog.Error("FNN-configured DPU has no ASN", "dpu_machine_id", dpu.ID.String())
+				return internalf("FNN configured but DPU %s has not been assigned an ASN", dpu.ID)
+			}
+			asn = *dpu.Row.Asn
+		}
+
+		// deny_prefixes_for_agent (dpu.rs:106): FNN renders family-specific
+		// deny policies, the other agents get IPv4 only.
+		forAgent := dpunetIPv4Strings
+		if isFnn {
+			forAgent = dpunetStrings[netip.Prefix]
+		}
+		denyPrefixes := forAgent(cfg.DenyPrefixes)
 
 		tenantRoots, err := dpunetTenantPrefixes(ctx, tx)
 		if err != nil {
@@ -520,7 +616,17 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 		isolation := pb.VpcIsolationBehaviorType_VPC_ISOLATION_OPEN
 		if !cfg.VpcIsolationOpen {
 			isolation = pb.VpcIsolationBehaviorType_VPC_ISOLATION_MUTUAL
-			deprecatedDenyPrefixes = append(dpunetIPv4Strings(siteFabricNetworks), denyPrefixes...)
+			deprecatedDenyPrefixes = append(forAgent(siteFabricNetworks), denyPrefixes...)
+		}
+
+		// dpu.rs:970: the FNN null routes.
+		var siteFabricNullRoutes *pb.StringList
+		if isFnn {
+			items, err := s.dpunetRetainedNullRoutes(ctx, tx, tenantRoots)
+			if err != nil {
+				return err
+			}
+			siteFabricNullRoutes = &pb.StringList{Items: items}
 		}
 
 		routeServers := []string{}
@@ -533,7 +639,7 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 		resp = &pb.ManagedHostNetworkConfigResponse{
 			ServiceInterfaces:              []*pb.ManagedHostServiceInterfaceConfig{},
 			ServiceVpcSlotInventory:        slotInventory,
-			Asn:                            cfg.Asn,
+			Asn:                            asn,
 			DhcpServers:                    dpunetStrings(cfg.DhcpServers),
 			RouteServers:                   routeServers,
 			NtpServers:                     dpunetStrings(s.cfg.NtpServers),
@@ -541,6 +647,7 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 			DeprecatedDenyPrefixes:         deprecatedDenyPrefixes,
 			DenyPrefixes:                   denyPrefixes,
 			SiteFabricPrefixes:             dpunetStrings(siteFabricNetworks),
+			SiteFabricNullRoutes:           siteFabricNullRoutes,
 			VpcPeerVnisAuthoritative:       true,
 			AnycastSitePrefixes:            dpunetStrings(cfg.AnycastSitePrefixes),
 			TenantHostAsn:                  cfg.CommonTenantHostAsn,
@@ -557,7 +664,8 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 			StatefulAclsEnabled:            dpunetDefault(cfg.StatefulAclsEnabled, true),
 			InstanceNetworkConfigVersion:   "",
 			RemoteId:                       dpunetRemoteID(dpuID),
-			NetworkVirtualizationType:      ptrTo(pb.VpcVirtualizationType_ETHERNET_VIRTUALIZER),
+			NetworkVirtualizationType:      ptrTo(virtualization),
+			VpcVni:                         vpcVni,
 			// Deprecated: always true.
 			EnableDhcp:                   true,
 			HostInterfaceId:              &hostInterfaceID,
@@ -566,14 +674,35 @@ func (s *Server) GetManagedHostNetworkConfig(ctx context.Context, req *pb.Manage
 			DpuNetworkPingerType:         cfg.DpuNetworkMonitorPingerType,
 			InternetL3Vni:                ptrTo(dpunetDefault(cfg.InternetL3Vni, 100001)),
 			AdditionalRouteTargetImports: []*pb.RouteTarget{},
-			DpuExtensionServices:         []*pb.ManagedHostDpuExtensionServiceConfig{},
-			UseAdminNetworkChanged:       useAdminNetworkChanged,
+			// Deprecated compatibility field for DPU agents that do not yet
+			// read FlatInterfaceConfig.vpc_routing_profile (dpu.rs:927).
+			RoutingProfile:         dpunetCloneRoutingProfile(adminInterface.VpcRoutingProfile),
+			DpuExtensionServices:   []*pb.ManagedHostDpuExtensionServiceConfig{},
+			UseAdminNetworkChanged: useAdminNetworkChanged,
 		}
 		if obs := dpu.Row.NetworkStatusObservation; obs != nil && obs.AcceptedLldpSnapshotFingerprint != nil {
 			resp.AcceptedLldpSnapshotFingerprint = append([]byte{}, *obs.AcceptedLldpSnapshotFingerprint...)
 		}
 		if cfg.Dhcpv6ServerPreference != nil {
 			resp.Dhcpv6ServerPreference = ptrTo(uint32(*cfg.Dhcpv6ServerPreference))
+		}
+		// dpu.rs:1145: global route targets have no VPC context; symbolic
+		// settings are rejected before serving DPU configuration.
+		if fnn := cfg.Fnn; fnn != nil {
+			if target := fnn.CommonInternalRouteTarget; target != nil {
+				resolved, err := target.Resolve(nil)
+				if err != nil {
+					return invalidArg("%s", err)
+				}
+				resp.CommonInternalRouteTarget = fnnRouteTargetProto(resolved)
+			}
+			for _, target := range fnn.AdditionalRouteTargetImports {
+				resolved, err := target.Resolve(nil)
+				if err != nil {
+					return invalidArg("%s", err)
+				}
+				resp.AdditionalRouteTargetImports = append(resp.AdditionalRouteTargetImports, fnnRouteTargetProto(resolved))
+			}
 		}
 		return nil
 	})

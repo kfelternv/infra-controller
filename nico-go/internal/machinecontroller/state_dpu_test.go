@@ -256,14 +256,17 @@ func TestDpuDiscoveringRebootAllDpus(t *testing.T) {
 		}
 	})
 
-	t.Run("host ingested with DPF is not ported", func(t *testing.T) {
+	// handle_dpudiscovering_state: a DPF-ingested host skips the restart
+	// (these BMCs do not answer) and enters the DPF states.
+	t.Run("host ingested with DPF enters DpfStates/Provisioning", func(t *testing.T) {
 		h := f.newFakeHost(2, dpuAstraEnableNics)
 		dpuSetDpfIngested(h)
-		state := dpuDisc(h, reboot)
-		v := h.setState(state, time.Now())
+		h.setState(dpuDisc(h, reboot), time.Now())
 		f.run(h)
-		dpuWantError(h, "not ported to nico-go", "DpuDiscoveringState/RebootAllDPUS of a host ingested with DPF")
-		dpuWantNoTransition(h, state, v.String())
+		want := dpuInit(h, machinemodel.DpuInitStateDpfStates{State: machinemodel.DpfStateProvisioning{}})
+		h.wantOutcome(statecontroller.OutcomeTransition)
+		h.wantState(want)
+		h.wantLastHistory(want)
 	})
 
 	t.Run("restart fails while the DPU BMC is unreachable", func(t *testing.T) {
@@ -682,15 +685,7 @@ func TestDpuInitDpfStates(t *testing.T) {
 		dpuWantError(h, "DPF state reached but DPF is not configured")
 		dpuWantNoTransition(h, state(h), v.String())
 	})
-	t.Run("DPF configured is not ported", func(t *testing.T) {
-		f := newFixture(t)
-		f.dpf = struct{}{}
-		h := f.newFakeHost(2, dpuAstraEnableNics)
-		v := h.setState(state(h), time.Now())
-		f.run(h)
-		dpuWantError(h, "not ported to nico-go", "DPUInit/DpfStates", "dpf::handle_dpf_state")
-		dpuWantNoTransition(h, state(h), v.String())
-	})
+	// With DPF configured the state is handled: state_dpf_test.go.
 }
 
 func TestDpuInitInstallDpuOsCompletedAndError(t *testing.T) {

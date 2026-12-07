@@ -169,6 +169,10 @@ type Options struct {
 	// to a firmware upgrade script and to the DPU console check. nil is
 	// Core's None.
 	Credentials secrets.CredentialReader
+	// ComponentManager is Core's `component_manager`: the NV switch backend
+	// and credential manager of the NVOS password rotation. nil is Core's
+	// None (no `[component_manager]` section).
+	ComponentManager *ComponentManager
 }
 
 // Manager is PreingestionManager.
@@ -182,6 +186,8 @@ type Manager struct {
 	downloader  FirmwareDownloader
 	bfbCopier   BfbCopier
 	credentials secrets.CredentialReader
+	// componentManager is nil for Core's None.
+	componentManager *ComponentManager
 
 	uploadLimiter      chan struct{}
 	bfbCopyLimiter     chan struct{}
@@ -213,6 +219,7 @@ func New(opts Options) *Manager {
 		downloader:         opts.Downloader,
 		bfbCopier:          opts.BfbCopier,
 		credentials:        opts.Credentials,
+		componentManager:   opts.ComponentManager,
 		uploadLimiter:      make(chan struct{}, uploadLimit),
 		bfbCopyLimiter:     make(chan struct{}, max(cfg.MaxConcurrentBfbCopies, 0)),
 		upgradeScriptState: &updateScriptManager{active: map[netip.Addr]*bool{}},

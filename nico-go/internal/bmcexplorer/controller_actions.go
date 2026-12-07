@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -1682,13 +1683,86 @@ type BootController struct {
 	DriveCount *int
 }
 
-// BootController is BackendStorage::boot_controller. Only Dell has a boot
-// controller (BOSS); its libredfish implementation is not ported.
+// BootController is BackendStorage::boot_controller
+// (crates/bmc-backend/src/storage.rs:47). Only Dell has a boot controller
+// (BOSS); every other libredfish vendor answers None, except GigaComputing,
+// whose implementation is not ported.
 func (a *Actions) BootController(ctx context.Context) (*BootController, error) {
-	if a.implIn(implDell, implGiga) {
+	switch a.impl {
+	case implGiga:
 		return nil, ctlAction(a.unported("get_boss_controller"))
+	case implDell:
+		controller, err := a.dellGetBossController(ctx)
+		if err != nil {
+			return nil, ctlAction(err)
+		}
+		return controller, nil
 	}
 	return nil, nil
+}
+
+// dellGetBossController is dell::Bmc::get_boss_controller (libredfish
+// src/dell.rs:2130): the first member of the system's Storage collection
+// whose @odata.id contains "BOSS", with the number of drives its own resource
+// reports. A controller whose resource cannot be read keeps its id and has an
+// unknown drive count.
+func (a *Actions) dellGetBossController(ctx context.Context) (*BootController, *lrfError) {
+	url := "Systems/System.Embedded.1/Storage"
+	collection, err := a.c.get(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	members, ok := jArr(collection, "Members")
+	if !ok {
+		return nil, &lrfError{kind: lrfMissingKey, text: "Members", url: url}
+	}
+	for _, member := range members {
+		odataID, ok := jStr(asMap(member), "@odata.id")
+		if !ok {
+			return nil, &lrfError{kind: lrfInvalidKeyType, text: "Members", expectedType: "alloc::vec::Vec<libredfish::model::ODataId>", url: url}
+		}
+		if !strings.Contains(odataID, "BOSS") {
+			continue
+		}
+		id := odataID[strings.LastIndexByte(odataID, '/')+1:]
+		controller := &BootController{ID: id}
+		storage, err := a.c.get(ctx, "Systems/System.Embedded.1/Storage/"+id)
+		if err != nil {
+			slog.Warn("Could not read Dell BOSS controller details; returning unknown drives",
+				"bmc_ip", a.c.ep.urlHost, "boss_controller_id", id, "error", bossControllerReadErrorText(err))
+			return controller, nil
+		}
+		// BossControllerStorage.drives: a missing or null Drives is None.
+		if drives, ok := jArr(storage, "Drives"); ok {
+			count := len(drives)
+			controller.DriveCount = &count
+		}
+		return controller, nil
+	}
+	return nil, nil
+}
+
+// bossControllerReadErrorText is boss_controller_read_error_text (libredfish
+// src/dell.rs:100).
+func bossControllerReadErrorText(err *lrfError) string {
+	switch err.kind {
+	case lrfNetworkError:
+		if isTimeoutErr(err.source) {
+			return "network timeout"
+		}
+		return "network error"
+	case lrfHTTPErrorCode:
+		return fmt.Sprintf("HTTP %d", err.status)
+	case lrfJSONDeserialize:
+		return "response deserialization failed"
+	case lrfNoContent:
+		return "empty response body"
+	case lrfUnnecessaryOperation:
+		return "HTTP 409"
+	case lrfPasswordChangeRequired:
+		return "password change required"
+	}
+	return "unexpected Redfish error"
 }
 
 // DecommissionController is BackendStorage::decommission_controller.

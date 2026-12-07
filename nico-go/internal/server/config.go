@@ -55,6 +55,10 @@ func (d *Duration) std() *time.Duration {
 // default. Unknown keys are rejected, so a setting this port does not read is
 // never silently ignored.
 type Config struct {
+	// The keys of the scale-test Core config this struct did not carry; see
+	// config_scale.go.
+	ScaleKeys
+
 	// Listen is `listen`, the Forge gRPC address. Default "[::]:1079".
 	Listen *string `json:"listen"`
 	// MetricsEndpoint is `metrics_endpoint`. Absent: no metrics endpoint.
@@ -103,19 +107,25 @@ type Config struct {
 	FirmwareGlobal    *FirmwareGlobalConfig    `json:"firmware_global"`
 	Dpf               *DpfConfig               `json:"dpf"`
 	BomValidation     *BomValidationConfig     `json:"bom_validation"`
-	NvlinkConfig      *EnabledConfig           `json:"nvlink_config"`
+	NvlinkConfig      *NvlinkConfig            `json:"nvlink_config"`
 	Fnn               *FnnConfig               `json:"fnn"`
 	MachineValidation *MachineValidationConfig `json:"machine_validation_config"`
 	// The machine state controller's settings; see machinecontroller.go.
 	MachineStateController *MachineStateControllerConfig `json:"machine_state_controller"`
-	HostHealth             *HostHealthConfig             `json:"host_health"`
-	PowerManagerOptions    *PowerManagerOptionsConfig    `json:"power_manager_options"`
-	EwethersConfig         *EwethersConfig               `json:"ewethers_config"`
-	Spdm                   *EnabledConfig                `json:"spdm"`
-	DpuConfig              *DpuConfig                    `json:"dpu_config"`
-	BmcRotationEnabled     bool                          `json:"bmc_rotation_enabled"`
-	UefiRotationEnabled    bool                          `json:"uefi_rotation_enabled"`
-	NicLockdownIkmRotation bool                          `json:"nic_lockdown_ikm_rotation_enabled"`
+	// The switch, power shelf and rack state controllers' settings; see
+	// rackcontrollers.go.
+	SwitchStateController     *SwitchStateControllerConfig     `json:"switch_state_controller"`
+	PowerShelfStateController *PowerShelfStateControllerConfig `json:"power_shelf_state_controller"`
+	RackStateController       *RackStateControllerConfig       `json:"rack_state_controller"`
+	RackValidationConfig      *RackValidationConfig            `json:"rack_validation_config"`
+	HostHealth                *HostHealthConfig                `json:"host_health"`
+	PowerManagerOptions       *PowerManagerOptionsConfig       `json:"power_manager_options"`
+	EwethersConfig            *EwethersConfig                  `json:"ewethers_config"`
+	Spdm                      *EnabledConfig                   `json:"spdm"`
+	DpuConfig                 *DpuConfig                       `json:"dpu_config"`
+	BmcRotationEnabled        bool                             `json:"bmc_rotation_enabled"`
+	UefiRotationEnabled       bool                             `json:"uefi_rotation_enabled"`
+	NicLockdownIkmRotation    bool                             `json:"nic_lockdown_ikm_rotation_enabled"`
 	// RackProfiles is `[rack_profiles.<ID>]`. The ported code reads only the
 	// profile ids; each value is kept as written. Absent: the profiles of the
 	// shipped helm config (core.DefaultRackProfileIDs).
@@ -138,6 +148,9 @@ type TLSConfig struct {
 	// RootCafilePath is the CA client certificates must chain to. Empty: no
 	// client certificate is required.
 	RootCafilePath string `json:"root_cafile_path"`
+	// AdminRootCafilePath is a second bundle of client CAs. A file that does
+	// not exist adds none (listener.rs:176 get_tls_acceptor).
+	AdminRootCafilePath string `json:"admin_root_cafile_path"`
 }
 
 // MachineCertificatesConfig names the CA that signs machine certificates.
@@ -151,17 +164,16 @@ type EnabledConfig struct {
 	Enabled bool `json:"enabled"`
 }
 
-// FnnConfig is `[fnn]`; only `admin_vpc.enabled` is read.
-type FnnConfig struct {
-	AdminVpc *EnabledConfig `json:"admin_vpc"`
-}
-
 // MachineValidationConfig is `[machine_validation_config]`.
 type MachineValidationConfig struct {
 	Enabled         bool      `json:"enabled"`
 	MaxFindByIDs    *uint32   `json:"max_find_by_ids"`
 	RunInterval     *Duration `json:"run_interval"`
 	StaleRunTimeout *Duration `json:"stale_run_timeout"`
+	// TestSelectionMode and Tests set the enabled flag of the stored
+	// validation tests at startup (config_scale.go).
+	TestSelectionMode *string                       `json:"test_selection_mode"`
+	Tests             []MachineValidationTestConfig `json:"tests"`
 }
 
 // NetworkConfig is one `[networks.<name>]` table (NetworkDefinition).
@@ -338,9 +350,9 @@ func (c *Config) rackProfiles() map[string]struct{} {
 	return out
 }
 
-func (c *Config) dpfEnabled() bool { return c.Dpf != nil && c.Dpf.Enabled }
+func (c *Config) dpfEnabled() bool { return c.Dpf != nil && c.Dpf.IsEnabled() }
 func (c *Config) adminFnnEnabled() bool {
-	return c.Fnn != nil && c.Fnn.AdminVpc != nil && c.Fnn.AdminVpc.Enabled
+	return c.Fnn != nil && c.Fnn.AdminVpc != nil && c.Fnn.AdminVpc.Enabled != nil && *c.Fnn.AdminVpc.Enabled
 }
 func (c *Config) listen() string              { return deref(c.Listen, "[::]:1079") }
 func (c *Config) maxDatabaseConnections() int { return deref(c.MaxDatabaseConnections, 1000) }
@@ -386,6 +398,14 @@ func (c *Config) coreConfig(version string) (core.Config, error) {
 		Asn:                c.Asn,
 		EnableRouteServers: c.EnableRouteServers,
 		DatacenterAsn:      c.DatacenterAsn,
+	}
+	if nsg := c.NetworkSecurityGroup; nsg != nil {
+		out.DpuNetwork.StatefulAclsEnabled = nsg.StatefulAclsEnabled
+	}
+	// `[fnn]` (config_fnn.go).
+	out.DpuNetwork.SiteFabricNullRoutesSet = c.SiteFabricNullRoutes != nil
+	if out.DpuNetwork.Fnn, err = c.fnnCoreConfig(); err != nil {
+		return out, err
 	}
 	if out.DpuNetwork.DhcpServers, err = parseAddrs("dhcp_servers", c.DhcpServers); err != nil {
 		return out, err

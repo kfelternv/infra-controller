@@ -727,11 +727,143 @@ func (st *managedHostState) display() (string, error) {
 		}
 		return "Maintenance(" + text + ")", nil
 	case "bomvalidating":
-		return "", unimplemented("GetPxeInstructions: Rust Debug text of BomValidating is not ported")
+		raw, err := st.field("bom_validating_state")
+		if err != nil {
+			return "", err
+		}
+		text, err := debugBomValidating(raw)
+		if err != nil {
+			return "", err
+		}
+		return "BomValidating/" + text, nil
 	case "validation":
-		return "", unimplemented("GetPxeInstructions: Rust Debug text of ValidationState is not ported")
+		raw, err := st.field("validation_state")
+		if err != nil {
+			return "", err
+		}
+		return debugValidationState(raw)
 	}
 	return "", internalf("machine state %q has no display", st.tag)
+}
+
+// debugBomValidating is the derived Debug of BomValidating
+// (api-model machine/mod.rs:3954): a tuple variant around
+// BomValidatingContext (:3920).
+func debugBomValidating(raw json.RawMessage) (string, error) {
+	// BomValidating has no serde rename: an externally tagged newtype
+	// variant whose tag keeps its case.
+	var wrapper map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &wrapper); err != nil || len(wrapper) != 1 {
+		return "", stateDecodeErr(fmt.Errorf("invalid BomValidating: expected a single-key object"))
+	}
+	var s struct {
+		v      struct{ name string }
+		fields map[string]json.RawMessage
+	}
+	for name, fields := range wrapper {
+		if !contains([]string{"MatchingSku", "UpdatingInventory", "VerifyingSku", "SkuVerificationFailed",
+			"WaitingForSkuAssignment", "SkuMissing"}, name) {
+			return "", stateDecodeErr(fmt.Errorf("unknown variant `%s` of BomValidating", name))
+		}
+		s.v.name, s.fields = name, fields
+	}
+	context := "None"
+	if c, ok := s.fields["machine_validation_context"]; ok && string(c) != "null" {
+		var name string
+		if json.Unmarshal(c, &name) != nil || !contains([]string{"Discovery", "Cleanup", "OnDemand"}, name) {
+			return "", stateDecodeErr(fmt.Errorf("invalid MachineValidationContext"))
+		}
+		context = "Some(" + name + ")"
+	}
+	retry := "None"
+	if c, ok := s.fields["reboot_retry_count"]; ok && string(c) != "null" {
+		var n int64
+		if json.Unmarshal(c, &n) != nil {
+			return "", stateDecodeErr(fmt.Errorf("invalid reboot_retry_count"))
+		}
+		retry = fmt.Sprintf("Some(%d)", n)
+	}
+	return s.v.name + "(BomValidatingContext { machine_validation_context: " + context +
+		", reboot_retry_count: " + retry + " })", nil
+}
+
+// debugValidationState is `Display for ValidationState` (:2093), its derived
+// Debug: the single variant MachineValidation around MachineValidatingState
+// (:1889). A MachineValidationId prints as TypedUuid's Debug
+// (crates/uuid/src/typed_uuids.rs:192): `MachineValidationId { uuid: <id> }`.
+//
+// WaitingForBootBiosJob and RepairBootConfig carry BiosConfigInfo and
+// SetBootOrderInfo, whose Debug text is not ported.
+func debugValidationState(raw json.RawMessage) (string, error) {
+	outer, err := decodeTagged("ValidationState", "validation_type", []stateVariant{{"MachineValidation", false}}, raw)
+	if err != nil {
+		return "", stateDecodeErr(err)
+	}
+	s, err := decodeExternal("MachineValidatingState", []stateVariant{
+		{"RebootHost", false}, {"MachineValidating", false}, {"PrepareBootRepair", false},
+		{"UnlockForBootRepair", false}, {"CheckBootConfigForRepair", false}, {"ConfigureBootBios", false},
+		{"WaitingForBootBiosJob", false}, {"PollingBootBiosSetup", false}, {"RepairBootConfig", false},
+		{"LockAfterBootRepair", false},
+	}, outer.fields["machine_validation"])
+	if err != nil {
+		return "", stateDecodeErr(err)
+	}
+	id := func(name string) (string, error) {
+		var v string
+		if json.Unmarshal(s.fields[name], &v) != nil || v == "" {
+			return "", stateDecodeErr(fmt.Errorf("invalid MachineValidatingState: missing field `%s`", name))
+		}
+		return "MachineValidationId { uuid: " + strings.ToLower(v) + " }", nil
+	}
+	var inner string
+	switch s.v.name {
+	case "RebootHost", "PrepareBootRepair", "CheckBootConfigForRepair", "LockAfterBootRepair":
+		v, err := id("validation_id")
+		if err != nil {
+			return "", err
+		}
+		inner = s.v.name + " { validation_id: " + v + " }"
+	case "ConfigureBootBios", "PollingBootBiosSetup":
+		v, err := id("validation_id")
+		if err != nil {
+			return "", err
+		}
+		inner = s.v.name + " { validation_id: " + v + ", retry_count: " + debugU32(s.fields, "retry_count") + " }"
+	case "UnlockForBootRepair":
+		v, err := id("validation_id")
+		if err != nil {
+			return "", err
+		}
+		unlock, err := decodeTagged("UnlockHostState", "state", unitVariants("DisableLockdown", "RebootHost", "WaitForUefiBoot"),
+			s.fields["unlock_host_state"])
+		if err != nil {
+			return "", stateDecodeErr(err)
+		}
+		inner = "UnlockForBootRepair { validation_id: " + v + ", unlock_host_state: " + unlock.v.name + " }"
+	case "MachineValidating":
+		v, err := id("id")
+		if err != nil {
+			return "", err
+		}
+		var context string
+		var completed, total uint64
+		if json.Unmarshal(s.fields["context"], &context) != nil || json.Unmarshal(s.fields["completed"], &completed) != nil ||
+			json.Unmarshal(s.fields["total"], &total) != nil {
+			return "", stateDecodeErr(fmt.Errorf("invalid MachineValidatingState::MachineValidating"))
+		}
+		// #[serde(default = "default_true")]
+		enabled := true
+		if raw, ok := s.fields["is_enabled"]; ok {
+			if json.Unmarshal(raw, &enabled) != nil {
+				return "", stateDecodeErr(fmt.Errorf("invalid is_enabled"))
+			}
+		}
+		inner = fmt.Sprintf("MachineValidating { context: %s, id: %s, completed: %d, total: %d, is_enabled: %t }",
+			rustDebugString(context), v, completed, total, enabled)
+	default:
+		return "", unimplemented("GetPxeInstructions: Rust Debug text of MachineValidatingState::%s is not ported", s.v.name)
+	}
+	return "MachineValidation { machine_validation: " + inner + " }", nil
 }
 
 func withPrefix2(prefix, enum string, states map[string]*subState) (string, error) {

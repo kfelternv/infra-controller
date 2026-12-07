@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -169,10 +170,10 @@ func (h *Handler) handleReady(ctx context.Context, hostMachineID machinemodel.Ho
 	if enter, err := h.readyShouldEnterBmcRotation(ctx, snap, hctx); err != nil {
 		return Outcome{}, err
 	} else if enter {
-		// rotation::uses_dpf (rotation.rs:76): dpf_per_dpu_bmc_credentials is
-		// `dpf_sdk.is_some_and(|sdk| sdk.supports_per_dpu_bmc_credentials())`.
-		if host.Row.Dpf.UsedForIngestion && hctx.Services.Dpf != nil {
-			return Outcome{}, notPorted("Ready: BMC rotation of a DPF-ingested host with a DPF SDK (DpfOperations::supports_per_dpu_bmc_credentials, dpf_bmc_rotation::start)")
+		// With rotation::uses_dpf (rotation.rs:76) Core enters RotatingBmc
+		// with dpf_bmc_rotation::start, which is not ported.
+		if readyUsesDpf(snap, hctx) {
+			return Outcome{}, notPorted("Ready: BMC rotation of a DPF-ingested host whose DPF operator supports per-DPU BMC credentials (dpf_bmc_rotation::start)")
 		}
 		return statecontroller.Transition[State](machinemodel.ManagedHostStateRotatingBmc{
 			RetryCount:  0,
@@ -291,10 +292,6 @@ func readyBomValidationContext() machinemodel.BomValidatingContext {
 
 // readyHandleBomValidationRequested is handle_bom_validation_requested
 // (sku.rs:216) for a Ready host. A nil outcome means the pass continues.
-//
-// Not ported: match_sku_for_machine's SKU generation and matching
-// (db::sku::generate_sku_from_machine, db::sku::find_matching). A host
-// without an assigned SKU whose match attempt is due stops with an error.
 func (h *Handler) readyHandleBomValidationRequested(ctx context.Context, snap *Snapshot, hctx *HandlerContext) (*Outcome, error) {
 	cfg := h.site.Ready.BomValidation
 	if !cfg.Enabled {
@@ -312,12 +309,28 @@ func (h *Handler) readyHandleBomValidationRequested(ctx context.Context, snap *S
 	}
 	// Case 1: Machine has no SKU assigned.
 	if host.Row.HwSku == nil {
-		// match_sku_for_machine (sku.rs:73): a match is attempted when none
-		// was made within find_match_interval.
-		if skuStatus == nil || skuStatus.LastMatchAttempt == nil ||
-			skuStatus.LastMatchAttempt.Before(time.Now().Add(-cfg.FindMatchInterval)) {
+		// Always try to find a matching SKU for machine regardless of
+		// configs (match_sku_for_machine, sku.rs:71).
+		matching, err := bomMatchSku(ctx, tx, snap, cfg.FindMatchInterval)
+		if err != nil {
 			_ = tx.Rollback()
-			return nil, notPorted("Ready: SKU match attempt for a host without an assigned SKU (match_sku_for_machine: db::sku::generate_sku_from_machine, db::sku::find_matching)")
+			return nil, err
+		}
+		if matching != nil {
+			// Case 1.1: Found a matching SKU. A possible match has been
+			// found but inventory may be out of date. Update the machine's
+			// inventory and do the match again
+			// (advance_to_updating_inventory).
+			slog.Info("Possible SKU match found, attempting verification",
+				"machine_id", host.ID.String(), "sku_id", matching.ID)
+			if err := machinedb.SetTopologyUpdateNeeded(ctx, tx, host.ID, true); err != nil {
+				_ = tx.Rollback()
+				return nil, dbErr(err)
+			}
+			o := statecontroller.Transition[State](machinemodel.ManagedHostStateBomValidating{
+				BomValidatingState: machinemodel.BomValidatingUpdatingInventory{Context: readyBomValidationContext()},
+			}).WithTxn(tx)
+			return &o, nil
 		}
 		// Case 1.2: Cannot find a matching SKU.
 		if cfg.IgnoreUnassignedMachines {
@@ -588,9 +601,7 @@ func (h *Handler) readyStartDpuReprovision(ctx context.Context, hostMachineID ma
 // (dpu_action_handler.rs:67). Core's function always reports do_nothing and
 // the Ready arm discards it, so a nil error means the pass continues.
 //
-// Not ported: dpu_service_sync::release_hold_if_dpus_are_current. A host
-// with an outstanding DPU service sync on a site with a DPF SDK stops with
-// an error.
+// The release itself is dpfReleaseHoldForPendingSync (dpf_service_sync.go).
 func (h *Handler) readyHandlePendingDpuActions(ctx context.Context, snap *Snapshot, hctx *HandlerContext) error {
 	host := snap.HostSnapshot
 	if !h.site.Ready.DpuServiceSyncEnabled || !host.Row.Dpf.UsedForIngestion {
@@ -606,7 +617,8 @@ func (h *Handler) readyHandlePendingDpuActions(ctx context.Context, snap *Snapsh
 	if err != nil || !outstanding {
 		return nil
 	}
-	return notPorted("Ready: release of the DPF maintenance hold for an outstanding DPU service sync (dpu_service_sync::release_hold_if_dpus_are_current)")
+	dpfReleaseHoldForPendingSync(ctx, hctx.Services.Dpf, hctx, snap)
+	return nil
 }
 
 // readySvpcInterfaceMacs is nic_lockdown_rotation::svpc_interfaces

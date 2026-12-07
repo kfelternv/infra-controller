@@ -46,7 +46,8 @@ type InitialNetworkConfig struct {
 	// The settings below belong on Config; they are read here until server.go
 	// carries them.
 
-	// AdminFnnEnabled is `fnn.admin_vpc.enabled`. That startup path is not ported.
+	// AdminFnnEnabled is `fnn.admin_vpc.enabled`: startup then attaches the
+	// Admin segments to the admin VPC (CreateConfiguredAdminVpc).
 	AdminFnnEnabled bool
 	// TenantPrefixOverlapEnabled is the site `tenant_prefix_overlap_enabled`.
 	TenantPrefixOverlapEnabled bool
@@ -456,9 +457,9 @@ func seedSelectInitialNetworkDomain(domains []seedDomainRow, configured *string)
 // Core's caller (setup.rs) skips the call when no network is configured; this
 // function, like the Rust one, does not make that check itself.
 //
-// Not ported, answered with Unimplemented: admin FNN
-// (`fnn.admin_vpc.enabled`), definitions naming a VPC that still need
-// creating, the externally prepared path
+// Not ported, answered with Unimplemented: an admin FNN batch that creates
+// an Admin segment while another awaits deletion, definitions naming a VPC
+// that still need creating, the externally prepared path
 // (`create_initial_network_individually`), and retained-state validation
 // beyond the no-duplicate, overlap-disabled case.
 func (s *Server) CreateInitialNetworks(ctx context.Context, cfg InitialNetworkConfig) (bool, error) {
@@ -479,9 +480,6 @@ func (s *Server) CreateInitialNetworks(ctx context.Context, cfg InitialNetworkCo
 		}
 		return false, nil
 	}
-	if cfg.AdminFnnEnabled {
-		return false, seedUnimplemented("admin FNN startup seeding (fnn.admin_vpc.enabled: enabled_admin_fnn, configured_admin_vpc, create_configured_admin_vpc)")
-	}
 	for _, name := range seedSortedKeys(cfg.Networks) {
 		segmentType, _ := seedSegmentType(cfg.Networks[name].Type)
 		if seedRequiresExternalPreparation(s, segmentType) {
@@ -495,7 +493,8 @@ func (s *Server) CreateInitialNetworks(ctx context.Context, cfg InitialNetworkCo
 }
 
 // seedCreateInitialNetworkBatch is `create_initial_network_batch`
-// (db_init.rs:219) with admin FNN disabled.
+// (db_init.rs:219). With admin FNN enabled the segments are created without
+// a VPC; CreateConfiguredAdminVpc attaches the Admin ones afterwards.
 func (s *Server) seedCreateInitialNetworkBatch(ctx context.Context, cfg InitialNetworkConfig, domainID string) error {
 	var created []string
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
@@ -509,6 +508,24 @@ func (s *Server) seedCreateInitialNetworkBatch(ctx context.Context, cfg InitialN
 		}
 		// Keep assignment order repeatable when the configuration map is rebuilt.
 		sort.Strings(toCreate)
+		// The batch holds the routing lock throughout. Check for a retiring
+		// attachment once before doing per-segment VPC selection.
+		if cfg.AdminFnnEnabled {
+			adminToCreate := false
+			for _, name := range toCreate {
+				segmentType, _ := seedSegmentType(cfg.Networks[name].Type)
+				adminToCreate = adminToCreate || segmentType == seedSegmentAdmin
+			}
+			if adminToCreate {
+				draining, err := admvpcHasDrainingAdminSegment(ctx, tx)
+				if err != nil {
+					return err
+				}
+				if draining {
+					return seedUnimplemented("admin FNN seeding of an Admin segment while another Admin segment awaits deletion (db_init: configured_admin_vpc, waits_for_admin_replacement, select_initial_admin_target)")
+				}
+			}
+		}
 		for _, name := range toCreate {
 			def := cfg.Networks[name]
 			ns, err := seedBuildFrom(name, domainID, def)

@@ -61,11 +61,16 @@ func bomSkuStatus(snap *Snapshot) (*machinemodel.SkuStatus, error) {
 
 // bomMatchSkuForMachine is match_sku_for_machine (sku.rs:71).
 func (h *Handler) bomMatchSkuForMachine(ctx context.Context, tx *sql.Tx, snap *Snapshot) (*machinemodel.Sku, error) {
+	return bomMatchSku(ctx, tx, snap, h.site.Validation.BomValidation.FindMatchInterval)
+}
+
+// bomMatchSku is match_sku_for_machine with `bom_validation.find_match_interval`
+// passed in: the BomValidating and Ready arms each hold a copy of it.
+func bomMatchSku(ctx context.Context, tx *sql.Tx, snap *Snapshot, interval time.Duration) (*machinemodel.Sku, error) {
 	status, err := bomSkuStatus(snap)
 	if err != nil {
 		return nil, err
 	}
-	interval := h.site.Validation.BomValidation.FindMatchInterval
 	if status == nil || status.LastMatchAttempt == nil || status.LastMatchAttempt.Before(time.Now().Add(-interval)) {
 		machineSku, err := machinedb.SkuGenerateFromMachine(ctx, tx, snap.HostSnapshot.ID)
 		if err != nil {

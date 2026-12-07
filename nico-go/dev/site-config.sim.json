@@ -59,6 +59,16 @@
       "reserve_first": 2
     }
   },
+  "host_health": {
+    "hardware_health_reports": "MonitorOnly"
+  },
+  "machine_state_controller": {
+    "dpu_wait_time": "1s",
+    "controller": {
+      "iteration_time": "30s",
+      "max_concurrency": 100
+    }
+  },
   "machine_validation_config": {
     "enabled": false
   },

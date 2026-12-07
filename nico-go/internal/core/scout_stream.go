@@ -265,6 +265,16 @@ func (s *Server) ScoutStream(stream pb.Forge_ScoutStreamServer) error {
 	slog.Info("Scout agent connected", "machine_id", machineID.String())
 
 	connection := s.scoutStreams.register(machineID)
+	// scout_stream returns its Response here (scout_stream.rs:43), so tonic
+	// sends the response headers once the agent is registered. grpc-go would
+	// hold them until the first message; an agent waits for them before it
+	// treats the stream as established.
+	if err := stream.SendHeader(nil); err != nil {
+		slog.Info("Scout agent disconnected", "machine_id", machineID.String())
+		connection.endFlows()
+		s.scoutStreams.unregister(machineID)
+		return err
+	}
 	disconnected := func() {
 		slog.Info("Scout agent disconnected", "machine_id", machineID.String())
 		connection.endFlows()

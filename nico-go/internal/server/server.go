@@ -17,11 +17,13 @@ import (
 	pb "github.com/NVIDIA/infra-controller/rest-api/proto/core/gen/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 
 	"github.com/NVIDIA/infra-controller/nico-go/internal/bmcexplorer"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/core"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/db"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/exploredb"
+	"github.com/NVIDIA/infra-controller/nico-go/internal/machinecontroller"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/machinecreator"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/machinemodel"
 	"github.com/NVIDIA/infra-controller/nico-go/internal/preingestion"
@@ -81,7 +83,17 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	machineSite, err := cfg.machineControllerSiteConfig()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	// CarbideConfig::get_firmware_config (cfg/file.rs:3868): one firmware
+	// config for the Forge server (GetDesiredFirmwareVersions), the site
+	// explorer, the preingestion manager and the machine state handler. It
+	// holds `host_models` (not read: none) and `dpu_config.dpu_models`
+	// (Core's default BlueField-2/3 models).
 	preingestionConfig := cfg.preingestionConfig()
+	preingestionConfig.Firmware = machineSite.Dpu.HardwareModels
 	coreConfig.Firmware = preingestionConfig.Firmware
 	secretsConfig, err := cfg.secretsConfig()
 	if err != nil {
@@ -311,17 +323,53 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	// --- machine state controller -------------------------------------------
-	// WIRING POINT: the machine state handler (internal/machinecontroller)
-	// that drives created machines from their first controller state to
-	// Ready is started here, on pool, workLocks, meter, credentialManager,
-	// actionsPool, registry and forge's admission gate. Until it is wired,
-	// machines, switches and power shelves stay in the state they are
-	// created in.
+	// setup.rs:2330: the machine state handler drives created machines from
+	// their first controller state to Ready. The switch, power shelf and
+	// rack state controllers are not ported: those objects stay in the state
+	// they are created in.
+	//
+	// It runs on its own context so that on shutdown it stops after the
+	// gRPC server has stopped taking requests.
+	machinecontroller.BuildVersion = opts.Version
+	controllerCtx, stopController := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopController()
+	machineController, err := machinecontroller.Start(controllerCtx, machinecontroller.Options{
+		Pool:        pool,
+		Locks:       workLocks,
+		ProcessorID: newProcessorID(),
+		Services: machinecontroller.Services{
+			DB:          pool,
+			BMC:         actionsPool,
+			Credentials: credentialManager,
+			// Dpf is Core's dpf_sdk, the Kubernetes client of the DPF
+			// operator, which is not ported: nil is Core's `None`.
+			Dpf: nil,
+		},
+		Site:  machineSite,
+		Meter: meter,
+	})
+	if err != nil {
+		return fmt.Errorf("machine state controller: %w", err)
+	}
+	defer func() {
+		stopController()
+		machineController.Wait()
+	}()
 
 	// --- listeners ----------------------------------------------------------
 	grpcOptions := []grpc.ServerOption{
 		grpc.MaxRecvMsgSize(64 << 20),
 		grpc.MaxSendMsgSize(64 << 20),
+		// listener.rs:416: Core pings idle connections every 30 s and drops
+		// a peer that does not answer within 20 s.
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 20 * time.Second}),
+		// Core's HTTP/2 server (hyper) accepts client keepalive pings at any
+		// rate, with or without an open stream. Core's own clients ping
+		// every 10 s, also while idle (rpc carbide_tls_client.rs:701-705);
+		// grpc-go's default policy (one ping per 5 minutes, none without a
+		// stream) answers that with GOAWAY too_many_pings and closes the
+		// connection, which ends every long-lived stream such as ScoutStream.
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: time.Second, PermitWithoutStream: true}),
 	}
 	if tlsConfig != nil {
 		grpcOptions = append(grpcOptions, grpc.Creds(credentials.NewTLS(tlsConfig)))
@@ -357,7 +405,8 @@ func Run(ctx context.Context, opts Options) error {
 
 	slog.Info("nico-go started", "listen", listen, "metrics_endpoint", metricsEndpoint, "tls", tlsConfig != nil,
 		"mtls", tlsConfig != nil && tlsConfig.ClientAuth == tls.RequireAndVerifyClientCert, "version", opts.Version,
-		"site_explorer_enabled", explorerConfig.Enabled.Load(), "create_machines", explorerConfig.CreateMachines.Load())
+		"site_explorer_enabled", explorerConfig.Enabled.Load(), "create_machines", explorerConfig.CreateMachines.Load(),
+		"machine_controller_max_concurrency", machineSite.MachineStateController.Controller.MaxConcurrency)
 	go func() { errs <- grpcServer.Serve(grpcListener) }()
 	go explorer.Run(ctx)
 	go preingestionManager.Run(ctx)

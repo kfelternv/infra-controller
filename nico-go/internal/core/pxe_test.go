@@ -310,9 +310,16 @@ func TestPxeDpuStates(t *testing.T) {
 	wantStatus(t, err, codes.Internal, "DPU "+dpu+" is missing from host snapshot")
 
 	// Sub-states whose Display is Rust Debug text of a struct variant.
-	pxeTestSetState(t, s, dpu, `{"state": "dpuinit", "dpu_states": {"states": {"`+dpu+`": {"dpustate": "installdpuos", "substate": {"installdpuosstate": "installingbfb"}}}}}`)
-	_, err = pxeGet(s, arm, "10.82.4.10", nil)
-	wantStatus(t, err, codes.Unimplemented, "GetPxeInstructions: Rust Debug text of DpuInitState::InstallDpuOs is not ported")
+	for _, c := range []struct{ substate, want string }{
+		{`{"dpustate": "installdpuos", "substate": {"installdpuosstate": "installingbfb"}}`, "DPUInitializing/InstallDpuOs { substate: InstallingBFB }"},
+		{`{"dpustate": "installdpuos", "substate": {"installdpuosstate": "waitforinstallcomplete", "task_id": "t\"1", "progress": "50"}}`,
+			`DPUInitializing/InstallDpuOs { substate: WaitForInstallComplete { task_id: "t\"1", progress: "50" } }`},
+		{`{"dpustate": "waitingforplatformpowercycle", "substate": {"state": "off"}}`, "DPUInitializing/WaitingForPlatformPowercycle { substate: Off }"},
+		{`{"dpustate": "waitingforplatformpowercycle", "substate": {"state": "on"}}`, "DPUInitializing/WaitingForPlatformPowercycle { substate: On }"},
+	} {
+		pxeTestSetState(t, s, dpu, `{"state": "dpuinit", "dpu_states": {"states": {"`+dpu+`": `+c.substate+`}}}`)
+		pxeWant(t, c.substate, pxeScript(t, s, arm, "10.82.4.10", nil), exit(c.want))
+	}
 	pxeTestSetState(t, s, dpu, `{"state": "validation", "validation_state": {"validation_type": "machinevalidation", "machine_validation": {"reboothost": {"validation_id": "6f1c2a34-0000-4000-8000-000000000002"}}}}`)
 	_, err = pxeGet(s, arm, "10.82.4.10", nil)
 	wantStatus(t, err, codes.Unimplemented, "GetPxeInstructions: Rust Debug text of ValidationState is not ported")

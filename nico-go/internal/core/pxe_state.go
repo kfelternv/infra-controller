@@ -285,10 +285,123 @@ func stateDecodeErr(err error) error {
 
 // debugName is the derived Debug of a value whose variant is a unit variant.
 func debugName(enum string, s *subState) (string, error) {
+	if enum == "DpuInitState" {
+		if text, ok, err := debugDpuInitState(s); ok || err != nil {
+			return text, err
+		}
+	}
 	if !s.v.unit {
 		return "", unimplemented("GetPxeInstructions: Rust Debug text of %s::%s is not ported", enum, s.v.name)
 	}
 	return s.v.name, nil
+}
+
+// debugDpuInitState is the derived Debug of the DpuInitState struct variants
+// a host without DPF passes through (api-model machine/mod.rs:2605):
+// `WaitingForPlatformPowercycle { substate: On }` and
+// `InstallDpuOs { substate: <InstallDpuOsState> }`. ok is false for every
+// other variant.
+func debugDpuInitState(s *subState) (text string, ok bool, err error) {
+	switch s.v.name {
+	case "WaitingForPlatformPowercycle":
+		// PerformPowerOperation (:2666), `#[serde(tag = "state")]`.
+		var op struct {
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(s.fields["substate"], &op); err != nil {
+			return "", false, stateDecodeErr(fmt.Errorf("invalid PerformPowerOperation"))
+		}
+		switch op.State {
+		case "off":
+			return "WaitingForPlatformPowercycle { substate: Off }", true, nil
+		case "on":
+			return "WaitingForPlatformPowercycle { substate: On }", true, nil
+		}
+		return "", false, stateDecodeErr(fmt.Errorf("unknown variant `%s` of PerformPowerOperation", op.State))
+	case "InstallDpuOs":
+		// InstallDpuOsState (:2583), `#[serde(tag = "installdpuosstate")]`.
+		var sub struct {
+			State    string `json:"installdpuosstate"`
+			TaskID   string `json:"task_id"`
+			Progress string `json:"progress"`
+			Msg      string `json:"msg"`
+		}
+		if err := json.Unmarshal(s.fields["substate"], &sub); err != nil {
+			return "", false, stateDecodeErr(fmt.Errorf("invalid InstallDpuOsState"))
+		}
+		var inner string
+		switch sub.State {
+		case "installingbfb":
+			inner = "InstallingBFB"
+		case "waitforinstallcomplete":
+			inner = "WaitForInstallComplete { task_id: " + rustDebugString(sub.TaskID) + ", progress: " + rustDebugString(sub.Progress) + " }"
+		case "completed":
+			inner = "Completed"
+		case "installationerror":
+			inner = "InstallationError { msg: " + rustDebugString(sub.Msg) + " }"
+		default:
+			return "", false, stateDecodeErr(fmt.Errorf("unknown variant `%s` of InstallDpuOsState", sub.State))
+		}
+		return "InstallDpuOs { substate: " + inner + " }", true, nil
+	}
+	return "", false, nil
+}
+
+// dpuInitSubstateRank orders two DpuInitState values of the same variant
+// the way the derived Ord does, as far as minDpuState needs it: by the
+// PerformPowerOperation of WaitingForPlatformPowercycle (Off < On) and by
+// the InstallDpuOsState variant of InstallDpuOs. Other fields do not order
+// the values here.
+func dpuInitSubstateRank(s *subState) int {
+	var sub struct {
+		State   string `json:"state"`
+		Install string `json:"installdpuosstate"`
+	}
+	_ = json.Unmarshal(s.fields["substate"], &sub)
+	switch s.v.name {
+	case "WaitingForPlatformPowercycle":
+		if sub.State == "on" {
+			return 1
+		}
+	case "InstallDpuOs":
+		for i, name := range []string{"installingbfb", "waitforinstallcomplete", "completed", "installationerror"} {
+			if sub.Install == name {
+				return i
+			}
+		}
+	}
+	return 0
+}
+
+// rustDebugString is `<str as Debug>::fmt` for the characters a task id, a
+// progress text or an error message holds.
+func rustDebugString(v string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, c := range v {
+		switch c {
+		case '\t':
+			b.WriteString(`\t`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '"':
+			b.WriteString(`\"`)
+		case 0:
+			b.WriteString(`\0`)
+		default:
+			if c < 0x20 || c == 0x7f {
+				fmt.Fprintf(&b, `\u{%x}`, c)
+			} else {
+				b.WriteRune(c)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // minDpuState is `dpu_states.states.values().min()` printed with Display,
@@ -297,7 +410,8 @@ func minDpuState(enum string, states map[string]*subState) (string, error) {
 	// Equal variants differ only in their fields, which unit variants lack.
 	var min *subState
 	for _, s := range states {
-		if min == nil || s.index < min.index {
+		if min == nil || s.index < min.index ||
+			(enum == "DpuInitState" && s.index == min.index && dpuInitSubstateRank(s) < dpuInitSubstateRank(min)) {
 			min = s
 		}
 	}

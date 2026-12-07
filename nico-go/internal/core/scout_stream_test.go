@@ -89,6 +89,18 @@ func TestScoutStreamPingAndDisconnect(t *testing.T) {
 	if connections[0].GetMachineId().GetId() != id.Id {
 		t.Fatalf("connection = %v", connections[0])
 	}
+	// The response headers arrive once the agent is registered, before any
+	// message for the agent exists: machine-a-tron waits for them.
+	headers := make(chan error, 1)
+	go func() { _, err := stream.Header(); headers <- err }()
+	select {
+	case err := <-headers:
+		if err != nil {
+			t.Fatalf("response headers: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no response headers after the agent registered")
+	}
 	if _, err := time.Parse(time.RFC3339, connections[0].ConnectedAt); err != nil {
 		t.Fatalf("connected_at = %q: %v", connections[0].ConnectedAt, err)
 	}

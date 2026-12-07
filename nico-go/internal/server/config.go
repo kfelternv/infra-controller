@@ -101,11 +101,21 @@ type Config struct {
 
 	SiteExplorer      *SiteExplorerConfig      `json:"site_explorer"`
 	FirmwareGlobal    *FirmwareGlobalConfig    `json:"firmware_global"`
-	Dpf               *EnabledConfig           `json:"dpf"`
-	BomValidation     *EnabledConfig           `json:"bom_validation"`
+	Dpf               *DpfConfig               `json:"dpf"`
+	BomValidation     *BomValidationConfig     `json:"bom_validation"`
 	NvlinkConfig      *EnabledConfig           `json:"nvlink_config"`
 	Fnn               *FnnConfig               `json:"fnn"`
 	MachineValidation *MachineValidationConfig `json:"machine_validation_config"`
+	// The machine state controller's settings; see machinecontroller.go.
+	MachineStateController *MachineStateControllerConfig `json:"machine_state_controller"`
+	HostHealth             *HostHealthConfig             `json:"host_health"`
+	PowerManagerOptions    *PowerManagerOptionsConfig    `json:"power_manager_options"`
+	EwethersConfig         *EwethersConfig               `json:"ewethers_config"`
+	Spdm                   *EnabledConfig                `json:"spdm"`
+	DpuConfig              *DpuConfig                    `json:"dpu_config"`
+	BmcRotationEnabled     bool                          `json:"bmc_rotation_enabled"`
+	UefiRotationEnabled    bool                          `json:"uefi_rotation_enabled"`
+	NicLockdownIkmRotation bool                          `json:"nic_lockdown_ikm_rotation_enabled"`
 	// RackProfiles is `[rack_profiles.<ID>]`. The ported code reads only the
 	// profile ids; each value is kept as written. Absent: the profiles of the
 	// shipped helm config (core.DefaultRackProfileIDs).
@@ -148,8 +158,10 @@ type FnnConfig struct {
 
 // MachineValidationConfig is `[machine_validation_config]`.
 type MachineValidationConfig struct {
-	Enabled      bool    `json:"enabled"`
-	MaxFindByIDs *uint32 `json:"max_find_by_ids"`
+	Enabled         bool      `json:"enabled"`
+	MaxFindByIDs    *uint32   `json:"max_find_by_ids"`
+	RunInterval     *Duration `json:"run_interval"`
+	StaleRunTimeout *Duration `json:"stale_run_timeout"`
 }
 
 // NetworkConfig is one `[networks.<name>]` table (NetworkDefinition).

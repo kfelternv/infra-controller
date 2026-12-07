@@ -1,0 +1,99 @@
+# Postgres for nico-go: data on a memory-backed emptyDir, durability off. The
+# settings are those of nico-go/dev/ram-postgres.sh. Everything is lost when
+# the pod stops, which is also the reset between runs.
+#
+# The image tag is the one dev/ram-postgres.sh uses. Pin it by digest before
+# use: docker buildx imagetools inspect postgres:14.5-alpine | head -1
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nico-go-postgres
+  namespace: nico-system
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: nico
+  NICO_GO_DATABASE_URL: postgres://postgres:nico@nico-go-postgres.nico-system.svc.cluster.local:5432/nico?sslmode=disable
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nico-go-postgres
+  namespace: nico-system
+  labels:
+    app.kubernetes.io/name: nico-go-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nico-go-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nico-go-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:14.5-alpine # DIGEST PLACEHOLDER: append @sha256:<digest>
+          args:
+            - -c
+            - fsync=off
+            - -c
+            - synchronous_commit=off
+            - -c
+            - full_page_writes=off
+            - -c
+            - max_connections=1024 # helm-prereqs sets 1024; the config asks for 900
+            - -c
+            - shared_buffers=1GB
+          env:
+            - name: POSTGRES_DB
+              value: nico
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nico-go-postgres
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "nico"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              memory: 8Gi # the memory-backed data directory counts against this
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: data
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nico-go-postgres
+  namespace: nico-system
+spec:
+  selector:
+    app.kubernetes.io/name: nico-go-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

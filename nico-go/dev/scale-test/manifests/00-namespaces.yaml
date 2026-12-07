@@ -1,0 +1,21 @@
+# Namespaces of the plan. dpf-operator-system is created by
+# `make -C dev/k8s/dpf-sim-controller deploy`, which must run before nico-go
+# starts (README.md, step 4).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nico-system
+---
+# The machine-a-tron chart installs here. The label is the one the chart puts
+# on a namespace it creates itself (docs/development/machine-a-tron-deployment.md:187).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nico-mat
+  labels:
+    nico.nvidia.com/managed: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

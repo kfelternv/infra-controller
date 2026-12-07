@@ -1,0 +1,60 @@
+# Common values for helm/scale-test against nico-go on kind. Install the
+# release into nico-mat: the runner reads the MAT Pods and Services in its own
+# namespace (helm/scale-test/README.md:142-146).
+#
+#   helm install scale-test helm/scale-test -n nico-mat \
+#     -f nico-go/dev/scale-test/values/scale-test-common.yaml \
+#     -f nico-go/dev/scale-test/values/scale-test-fleet-up.yaml
+
+image:
+  repository: scale-test
+  tag: scale
+
+# The chart pins Jobs to amd64 because the published image is amd64-only
+# (helm/scale-test/values.yaml:13-16). On an arm64 box build the image for
+# arm64 and uncomment:
+# nodeSelector: {}
+
+# The runner is a plain Job; no helm test suite is needed for it.
+suites:
+  cluster:
+    enabled: false
+
+probeUrl: http://nico-site-health-probe-api.nico-mat.svc.cluster.local:9010
+
+inventory:
+  # The machine-a-tron pod's own certificate: its SPIFFE ID is
+  # spiffe://nico.local/nico-system/sa/machine-a-tron
+  # (helm-prereqs/values/machine-a-tron-scale.yaml:31-33), the identity the
+  # runner requires (dev/k8s/scale-test/internal/forge/identity.go:24,40-67).
+  clientSecret: nico-machine-a-tron-mat-0-tls
+  spiffe:
+    trustDomain: nico.local
+    serviceBasePaths: "/nico-system/sa/"
+    machineBasePath: "/nico-system/machine/"
+    # Empty: verify nico-go's certificate for the host in the URL the MAT
+    # pods serve, nico-api.nico-system.svc.cluster.local.
+    serverName: ""
+  expected:
+    racks: 0
+    hosts: 100
+    switches: 0
+    powerShelves: 0
+    dpus: 200
+    # Must equal nico-go's -version (manifests/30-nico-go.yaml).
+    release: nico-go-scale
+
+store:
+  url: http://prometheus.monitoring.svc.cluster.local:9090
+  ingestionDelaySeconds: 0
+
+runner:
+  enabled: true
+  checkStore: true
+  controlPlane:
+    - namespace: nico-system
+      labelSelector: app.kubernetes.io/name=nico-api
+
+persistence:
+  # kind's default StorageClass.
+  storageClass: standard

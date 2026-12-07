@@ -1,0 +1,102 @@
+# The metrics store: one Prometheus that scrapes the probe's metrics Service
+# and nico-go, and answers the runner's /api/v1/query
+# (dev/k8s/scale-test/internal/store/config.go:44-48). No Prometheus Operator,
+# so the probe chart's ServiceMonitor stays off and the probe is told the
+# scrape cadence and the series labels through state.metrics
+# (values/machine-a-tron.yaml), which must match `scrape_interval` and the
+# static labels below.
+#
+# Pin the image by digest before use:
+#   docker buildx imagetools inspect quay.io/prometheus/prometheus:v3.5.0 | head -1
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      scrape_timeout: 4s
+    scrape_configs:
+      - job_name: nico-site-health-probe-metrics
+        static_configs:
+          - targets: ["nico-site-health-probe-metrics.nico-mat.svc.cluster.local:9009"]
+            labels:
+              namespace: nico-mat
+      - job_name: nico-api
+        scrape_interval: 30s
+        scrape_timeout: 20s
+        static_configs:
+          - targets: ["nico-api.nico-system.svc.cluster.local:1080"]
+            labels:
+              namespace: nico-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: quay.io/prometheus/prometheus:v3.5.0 # DIGEST PLACEHOLDER: append @sha256:<digest>
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=2d
+          ports:
+            - name: http
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  selector:
+    app.kubernetes.io/name: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http

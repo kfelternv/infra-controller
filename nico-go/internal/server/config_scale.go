@@ -158,6 +158,26 @@ type RmsConfig struct {
 	RootCaPath *string `json:"root_ca_path"`
 	ClientCert *string `json:"client_cert"`
 	ClientKey  *string `json:"client_key"`
+	// ScaleUpFabricManagerAPIVersion is `scale_up_fabric_manager_api_version`
+	// (ScaleUpFabricManagerApiVersion, crates/rack-controller/src/config.rs:26):
+	// "v1" or "v2", default "v2". Core parses it and reads it nowhere else
+	// ("v1" has no effect), so both values run the same ported workflow.
+	ScaleUpFabricManagerAPIVersion *string `json:"scale_up_fabric_manager_api_version"`
+}
+
+// scaleUpFabricManagerAPIVersion is `rms.scale_up_fabric_manager_api_version`
+// as serde reads ScaleUpFabricManagerApiVersion: "v1" or "v2", "v2" when the
+// key or the section is left out.
+func (c *Config) scaleUpFabricManagerAPIVersion() (string, error) {
+	if c.Rms == nil || c.Rms.ScaleUpFabricManagerAPIVersion == nil {
+		return "v2", nil
+	}
+	switch v := *c.Rms.ScaleUpFabricManagerAPIVersion; v {
+	case "v1", "v2":
+		return v, nil
+	default:
+		return "", fmt.Errorf("rms.scale_up_fabric_manager_api_version: unknown variant `%s`, expected `v1` or `v2`", v)
+	}
 }
 
 // NvlinkConfig is `[nvlink_config]` (NvLinkConfig, cfg/file.rs).
@@ -251,6 +271,9 @@ func (c *Config) scaleValidate() error {
 		return err
 	}
 	if _, err := c.machineValidationStartupConfig(); err != nil {
+		return err
+	}
+	if _, err := c.scaleUpFabricManagerAPIVersion(); err != nil {
 		return err
 	}
 	if c.DpuConfig != nil && c.DpuConfig.NumOfVfs != nil && *c.DpuConfig.NumOfVfs > 126 {
@@ -464,7 +487,7 @@ func (c *Config) scaleNotStarted() {
 	}
 	if c.NvlinkConfig != nil && c.NvlinkConfig.Enabled {
 		warn("nvlink_config.enabled", "NvLink partition, logical partition inventory and NMX-C monitors",
-			"crates/api-core/src/nvl_partition_monitor.rs, crates/api-core/src/nvlink/")
+			"crates/nvlink-manager/src/nvlink.rs NvLinkManager (crates/api-core/src/setup.rs:2705)")
 	}
 	if c.VpcPrefixStateController != nil {
 		warn("vpc_prefix_state_controller", "VPC prefix, VPC, network segment and instance state controllers",

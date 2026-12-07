@@ -23,18 +23,19 @@ stubs from `rest-api/proto/core/gen/v1`; the Rust it is ported from is in
 - the machine certificate provider, when `machine_certificates` is set
 - `/metrics` in Prometheus text format
 
-The machine state controller (`internal/machinecontroller`) is not started.
-There is one marked wiring point for it in `internal/server/server.go`
-("WIRING POINT"). Until it is wired, machines stay in the controller state
-they are created in.
+- the machine state controller (`internal/machinecontroller`), through
+  `Ready`, with the DPF path (`internal/dpf`) when `[dpf]` is enabled
+- the switch, power shelf and rack state controllers
+- the RMS-backed component manager (`internal/rms`,
+  `internal/componentmanager`) when `[rms]` and `[component_manager]` are set
+
+States after `Ready` (assignment, reprovisioning, maintenance, rotation) are
+not ported and return an explicit error. Request authorization is not
+enforced. The DPF path has only been tested against a fake Kubernetes API.
 
 ## Forge RPCs
 
-Ported (implemented on `core.Server`):
-
-`AddExpectedMachine`, `AddExpectedPowerShelf`, `AddExpectedRack`, `AddExpectedRackGroup`, `AddExpectedSwitch`, `AddMachineValidationTest`, `AddUpdateMachineValidationExternalConfig`, `AdminForceDeleteMachine`, `AdminForceDeletePowerShelf`, `AdminForceDeleteSwitch`, `AppendMachineValidationAttemptLog`, `CleanupMachineCompleted`, `DiscoverDhcp`, `DiscoverMachine`, `DiscoveryCompleted`, `FindInterfaces`, `FindMachineValidationAttempts`, `FindMachineValidationRunItemIds`, `FindMachineValidationRunItemsByIds`, `FindPowerShelfIds`, `FindSwitchIds`, `ForgeAgentControl`, `GetAllExpectedMachines`, `GetAllExpectedMachinesLinked`, `GetAllExpectedPowerShelves`, `GetAllExpectedPowerShelvesLinked`, `GetAllExpectedRackGroups`, `GetAllExpectedRacks`, `GetAllExpectedSwitches`, `GetAllExpectedSwitchesLinked`, `GetDesiredFirmwareVersions`, `GetExpectedRack`, `GetExpectedRackGroup`, `GetMachineValidationAttempt`, `GetMachineValidationAttemptLogs`, `GetMachineValidationExternalConfig`, `GetMachineValidationExternalConfigs`, `GetMachineValidationResults`, `GetMachineValidationRuns`, `GetMachineValidationTests`, `GetManagedHostNetworkConfig`, `GetPxeInstructions`, `HeartbeatMachineValidationRun`, `MachineValidationCompleted`, `MachineValidationTestApproveFullHost`, `MachineValidationTestEnableDisableTest`, `MachineValidationTestNextVersion`, `MachineValidationTestVerfied`, `OnDemandMachineValidation`, `PersistValidationResult`, `RebootCompleted`, `RecordDpuNetworkStatus`, `RemoveMachineValidationExternalConfig`, `ScoutStream`, `ScoutStreamDisconnect`, `ScoutStreamPing`, `ScoutStreamShowConnections`, `SetDynamicConfig`, `UpdateMachineValidationRun`, `UpdateMachineValidationTest`, `Version`
-
-Every other Forge RPC answers `Unimplemented`. To list them from the code:
+The ported RPCs are the methods on `core.Server`. Every other Forge RPC answers `Unimplemented`. To list them from the code:
 
     awk '/type ForgeServer interface/,/^}/' ../rest-api/proto/core/gen/v1/nico_nico_grpc.pb.go \
       | grep -oE '^[[:space:]]+[A-Z][A-Za-z0-9]+\(' | tr -d ' \t(' | sort -u > /tmp/all.txt
@@ -43,8 +44,7 @@ Every other Forge RPC answers `Unimplemented`. To list them from the code:
     comm -23 /tmp/all.txt /tmp/impl.txt
 
 Some branches inside ported RPCs are not ported and say so in their error,
-for example IPv6 resource pools, the admin FNN VPC in network seeding, DPF,
-and YAML credential files.
+for example IPv6 resource pools and YAML credential files.
 
 ## Config
 
@@ -52,7 +52,9 @@ A JSON file (`-config`), whose keys are those of Core's TOML config with
 Core's defaults; unknown keys are an error. The keys are defined in
 `internal/server/config.go`. `dev/site-config.sim.json` holds the values for
 a machine-a-tron run and `dev/credentials.sim.json` the matching credential
-file. Paths in the config are relative to the working directory.
+file. `dev/site-config.scale.json` is the scale-test Core config, and
+`dev/scale-test/` holds an untested plan for running the scale-test runner
+against nico-go in a kind cluster. Paths in the config are relative to the working directory.
 
 Flags replace config values: `-database-url` (env `NICO_GO_DATABASE_URL`),
 `-migrations-dir` (env `NICO_GO_MIGRATIONS_DIR`), `-grpc-listen`,

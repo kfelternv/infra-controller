@@ -1,0 +1,112 @@
+# Certificates for a kind cluster without Vault. Requires cert-manager.
+#
+# The real site issues every SPIFFE certificate from the ClusterIssuer
+# `vault-nico-issuer` (helm-prereqs/values/nico-core-simulation.yaml:63-72,
+# helm/charts/nico-machine-a-tron/values.yaml:30-38), and admin client
+# certificates from a CA whose common name is `site-root`
+# (nico-core-simulation.yaml:90-96). Here one self-signed CA named `site-root`
+# backs a CA ClusterIssuer with the same name as the real one, so the
+# unmodified charts issue from it and every Secret carries the same ca.crt.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: nico-go-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: site-root
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: site-root
+  secretName: site-root
+  duration: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: ClusterIssuer
+    name: nico-go-selfsigned
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: vault-nico-issuer
+spec:
+  ca:
+    secretName: site-root
+---
+# nico-go's server identity, with the names and the Secret name the nico-api
+# chart uses (helm/charts/nico-api/templates/deployment.yaml:330). The runner
+# verifies this certificate against ca.crt for the host in the URL the MAT
+# pods serve (dev/k8s/scale-test/internal/forge/client.go:112-124).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: nico-api-certificate
+  namespace: nico-system
+spec:
+  secretName: nico-api-certificate
+  duration: 720h
+  renewBefore: 360h
+  commonName: nico-api.nico-system.svc.cluster.local
+  dnsNames:
+    - nico-api.nico-system.svc.cluster.local
+    - nico-api.nico-system
+  uris:
+    - spiffe://nico.local/nico-system/sa/nico-api
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: ClusterIssuer
+    name: vault-nico-issuer
+    group: cert-manager.io
+---
+# nico-go only: the CA that signs machine client certificates in
+# DiscoverMachine (`machine_certificates`). Core gets these from Vault.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: nico-go-machine-ca
+  namespace: nico-system
+spec:
+  isCA: true
+  commonName: nico-go-machine-ca
+  secretName: nico-go-machine-ca
+  duration: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: ClusterIssuer
+    name: vault-nico-issuer
+    group: cert-manager.io
+---
+# The probe's state readers need a client certificate that maps to an
+# external user: no SPIFFE URI, issuer common name in additional_issuer_cns
+# (`site-root`). The probe chart refuses to render state readers without it
+# (charts/nico-site-health-probe/templates/_helpers.tpl:241-243).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: nico-site-health-probe-admin
+  namespace: nico-mat
+spec:
+  secretName: nico-site-health-probe-admin
+  duration: 720h
+  renewBefore: 360h
+  commonName: nico-site-health-probe-admin
+  usages:
+    - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: ClusterIssuer
+    name: vault-nico-issuer
+    group: cert-manager.io

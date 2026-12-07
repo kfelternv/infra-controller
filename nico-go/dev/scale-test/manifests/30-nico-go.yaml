@@ -1,0 +1,229 @@
+# nico-go in place of nico-api. The Service, labels, certificate Secret and
+# mount paths follow the nico-api chart, so the unmodified machine-a-tron,
+# probe and runner charts find it where they find Core:
+#   - Service nico-api.nico-system.svc.cluster.local:1079
+#     (helm-prereqs/values/machine-a-tron-scale.yaml:36)
+#   - identity at /var/run/secrets/spiffe.io
+#     (helm/charts/nico-api/templates/deployment.yaml:281)
+#
+# Requires, in this order: cert-manager and 10-pki.yaml, the DPF CRDs and the
+# dpf-operator-system namespace with the running simulator (which creates the
+# DPFOperatorConfig nico-go reads at startup), the nico-site-credentials
+# Secret and the nico-go-config ConfigMap (kustomization.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nico-api
+  namespace: nico-system
+---
+# What the Go DPF client calls in dpf-operator-system, derived from
+# nico-go/internal/dpf (file:line of each call in README.md). Server-side
+# apply needs `patch`, and `create` when the object does not exist yet.
+# The nico-api chart's Role (helm/charts/nico-api/templates/dpf-rbac.yaml) is
+# a superset of this one.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nico-api-dpf
+  namespace: dpf-operator-system
+rules:
+  - apiGroups: ["operator.dpu.nvidia.com"]
+    resources: ["dpfoperatorconfigs"]
+    verbs: ["get"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["bfbs"]
+    verbs: ["create"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["dpuflavors"]
+    verbs: ["get", "create"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["dpudevices"]
+    verbs: ["get", "create"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["dpunodes"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["dpunodemaintenances"]
+    verbs: ["patch"]
+  - apiGroups: ["provisioning.dpu.nvidia.com"]
+    resources: ["dpus"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: ["svc.dpu.nvidia.com"]
+    resources: ["dpuserviceinterfaces"]
+    verbs: ["get", "list", "create", "patch", "delete"]
+  - apiGroups: ["svc.dpu.nvidia.com"]
+    resources: ["dpuservicetemplates", "dpuserviceconfigurations", "dpuservicenads"]
+    verbs: ["create", "patch"]
+  - apiGroups: ["svc.dpu.nvidia.com"]
+    resources: ["dpudeployments"]
+    verbs: ["get", "list", "create", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nico-api-dpf
+  namespace: dpf-operator-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nico-api-dpf
+subjects:
+  - kind: ServiceAccount
+    name: nico-api
+    namespace: nico-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nico-api
+  namespace: nico-system
+  labels:
+    app.kubernetes.io/name: nico-api
+    app.kubernetes.io/component: api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nico-api
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nico-api
+        app.kubernetes.io/component: api
+    spec:
+      serviceAccountName: nico-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nico-api
+          image: nico-go:scale # loaded into kind; see README.md "Images"
+          imagePullPolicy: IfNotPresent
+          args:
+            - -config
+            - /etc/nico-go/site-config.kind.json
+            # What Version reports. The runner's inventory.expected.release
+            # must equal it exactly (values/scale-test-*.yaml).
+            - -version
+            - nico-go-scale
+          env:
+            - name: NICO_GO_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: nico-go-postgres
+                  key: NICO_GO_DATABASE_URL
+            # The image sets NICO_GO_MIGRATIONS_DIR=/opt/nico-go/migrations.
+            # Core's compile-time chart version and image tag, which nico-go
+            # reads from the environment for the DPF service templates
+            # (internal/server/dpf.go dpfInitSiteConfig). Placeholders: the
+            # DPF simulator deploys no service.
+            - name: CARBIDE_BUILD_HELM_VERSION
+              value: "0.0.0"
+            - name: CARBIDE_BUILD_GIT_TAG
+              value: "nico-go-scale"
+          ports:
+            - name: grpc
+              containerPort: 1079
+            - name: metrics
+              containerPort: 1080
+          # nico-go serves /metrics only; Core's /health and /ready on 1080
+          # are not ported, so the probes are TCP.
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "2"
+              memory: 2Gi
+            limits:
+              cpu: "8" # nico-core-simulation.yaml:158-160
+              memory: 8Gi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nico-go
+              readOnly: true
+            - name: casbin
+              mountPath: /etc/forge/carbide-api
+              readOnly: true
+            - name: spiffe
+              mountPath: /var/run/secrets/spiffe.io
+              readOnly: true
+            - name: machine-ca
+              mountPath: /var/run/secrets/nico-go/machine-ca
+              readOnly: true
+            - name: credentials
+              mountPath: /var/run/secrets/nico/credentials
+              readOnly: true
+            - name: persistence
+              mountPath: /mnt/persistence
+      volumes:
+        - name: config
+          configMap:
+            name: nico-go-config
+            items:
+              - key: site-config.kind.json
+                path: site-config.kind.json
+        - name: casbin
+          configMap:
+            name: nico-go-config
+            items:
+              - key: casbin-policy.csv
+                path: casbin-policy.csv
+        - name: spiffe
+          secret:
+            secretName: nico-api-certificate
+        - name: machine-ca
+          secret:
+            secretName: nico-go-machine-ca
+        - name: credentials
+          secret:
+            secretName: nico-site-credentials
+        # firmware_global.firmware_download_cache_directory default
+        # (/mnt/persistence/fw/download-cache).
+        - name: persistence
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nico-api
+  namespace: nico-system
+  labels:
+    app.kubernetes.io/name: nico-api
+    app.kubernetes.io/component: api
+spec:
+  selector:
+    app.kubernetes.io/name: nico-api
+    app.kubernetes.io/component: api
+  ports:
+    - name: grpc
+      port: 1079
+      targetPort: grpc
+    - name: metrics
+      port: 1080
+      targetPort: metrics

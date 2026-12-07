@@ -1,0 +1,6 @@
+# Step 2: registers the served MAT inventory in nico-go and times the stages
+# to Ready. Use a fresh runId for every run.
+runner:
+  command: ingestion
+  runId: ingestion-1
+  dryRun: false

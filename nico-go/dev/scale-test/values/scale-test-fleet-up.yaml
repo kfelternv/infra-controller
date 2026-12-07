@@ -1,0 +1,4 @@
+# Step 1: readiness only. Writes nothing to nico-go or MAT.
+runner:
+  command: fleet-up
+  runId: fleet-up-1

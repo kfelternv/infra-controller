@@ -93,6 +93,20 @@ func Run(ctx context.Context, opts Options) error {
 	// explorer, the preingestion manager and the machine state handler. It
 	// holds `host_models` (not read: none) and `dpu_config.dpu_models`
 	// (Core's default BlueField-2/3 models).
+	// The config the machine read handlers and Version(display_config) read
+	// (config_runtime.go).
+	coreConfig.MachineRead = cfg.machineReadConfig(machineSite)
+	if coreConfig.Runtime, err = cfg.runtimeConfigSource(databaseURL); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	// The command line replaces `listen` and `metrics_endpoint`.
+	if opts.Listen != "" {
+		coreConfig.Runtime.Listen = socketAddrString(opts.Listen)
+	}
+	if opts.MetricsEndpoint != "" {
+		endpoint := socketAddrString(opts.MetricsEndpoint)
+		coreConfig.Runtime.MetricsEndpoint = &endpoint
+	}
 	preingestionConfig := cfg.preingestionConfig()
 	preingestionConfig.Firmware = machineSite.Dpu.HardwareModels
 	coreConfig.Firmware = preingestionConfig.Firmware

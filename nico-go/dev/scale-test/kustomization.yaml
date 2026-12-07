@@ -1,0 +1,23 @@
+# Renders the manifests of this plan and the nico-go ConfigMap. The ConfigMap
+# takes Core's casbin policy from the nico-api chart, which is outside this
+# directory, so render with the load restriction off:
+#
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone nico-go/dev/scale-test
+#
+# README.md applies the output in steps; do not apply it in one go.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - manifests/00-namespaces.yaml
+  - manifests/10-pki.yaml
+  - manifests/20-postgres.yaml
+  - manifests/30-nico-go.yaml
+  - manifests/40-prometheus.yaml
+configMapGenerator:
+  - name: nico-go-config
+    namespace: nico-system
+    files:
+      - site-config.kind.json=config/site-config.kind.json
+      - casbin-policy.csv=../../../helm/charts/nico-api/files/casbin-policy.csv
+generatorOptions:
+  disableNameSuffixHash: true

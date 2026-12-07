@@ -113,8 +113,12 @@ func (c *Config) rackControllerConfig() (rackcontroller.Config, rackcontroller.S
 			site.RackValidationConfig.RunInterval = time.Duration(*v.RunInterval)
 		}
 	}
-	// `[rms]` (crates/rack-controller/src/config.rs:62). The config has no
-	// scale_up_fabric_manager_api_version key; Core's default "v2" stays.
+	// `[rms]` (crates/rack-controller/src/config.rs:62).
+	apiVersion, err := c.scaleUpFabricManagerAPIVersion()
+	if err != nil {
+		return config, site, err
+	}
+	site.Rms.ScaleUpFabricManagerAPIVersion = apiVersion
 	if r := c.Rms; r != nil {
 		site.Rms.APIURL = r.APIURL
 		site.Rms.RootCAPath = r.RootCaPath

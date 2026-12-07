@@ -1,0 +1,63 @@
+# Overlay for the machine-a-tron chart, applied after
+# helm-prereqs/values/machine-a-tron-scale.yaml (the 100-host Dell profile:
+# pods.mat-0, dell_poweredge_r750, hostCount 100, dpuPerHostCount 2, lines
+# 120-138 of that file). Install into nico-mat:
+#
+#   helm upgrade --install nico-machine-a-tron helm/charts/nico-machine-a-tron \
+#     -n nico-mat --qps 15 --burst-limit 30 \
+#     -f helm-prereqs/values/machine-a-tron-scale.yaml \
+#     -f nico-go/dev/scale-test/values/machine-a-tron.yaml
+#
+# Image names are the local tags README.md builds and loads into kind.
+
+global:
+  # The scale profile names a registry pull Secret; kind-loaded images need none.
+  imagePullSecrets: []
+
+image:
+  repository: machine-a-tron
+  tag: scale
+
+machineATron:
+  # The runner registers the expected records. It refuses a pod that
+  # registers its own (dev/k8s/scale-test/internal/inventory/inventory.go:347-349).
+  registerExpectedMachines: false
+
+mat-k8s-controller:
+  enabled: true
+  image:
+    repository: mat-k8s-controller
+    tag: scale
+  imagePullSecrets: []
+  config:
+    insecureSkipVerify: true
+    # One Service per BMC. The runner's BMC check refuses per-pod Services
+    # (dev/k8s/scale-test/internal/readiness/readiness.go:379-380).
+    serviceGranularity: device
+
+nico-site-health-probe:
+  enabled: true
+  image:
+    repository: site-health-probe
+    tag: scale
+  # State readers call RPCs the probe's SPIFFE identity is not listed for, so
+  # the chart requires an admin client certificate (manifests/10-pki.yaml).
+  nicoApiClientCert:
+    existingSecret: nico-site-health-probe-admin
+  # nico-api accepts service identities under /nico-system/sa/; the probe
+  # runs in nico-mat.
+  certificate:
+    identityNamespace: nico-system
+  state:
+    enabled: true
+    # The REST site ID. No REST API is deployed here and the REST reader is
+    # off; the chart only requires a value.
+    siteId: "00000000-0000-4000-8000-000000000001"
+    # No ServiceMonitor: the store is the plain Prometheus of
+    # manifests/40-prometheus.yaml. These must match its scrape_interval and
+    # the labels it puts on the probe's series.
+    metrics:
+      scrapeInterval: "5s"
+      selector:
+        job: nico-site-health-probe-metrics
+        namespace: nico-mat

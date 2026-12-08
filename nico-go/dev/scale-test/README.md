@@ -391,9 +391,9 @@ What the run showed that the plan did not say:
 
 ## 1,000 hosts
 
-Staged, not run. `values/machine-a-tron-1000.yaml` and
-`values/scale-test-1000.yaml` raise the fleet to 1,000 hosts and 2,000 DPUs
-and the stage window to 4 h. With the images built, from the repository root:
+`values/machine-a-tron-1000.yaml` and `values/scale-test-1000.yaml` raise the
+fleet to 1,000 hosts and 2,000 DPUs and the stage window to 4 h. With the
+images built, from the repository root:
 
 ```bash
 nico-go/dev/scale-test/setup-kind.sh nico-go-scale-1000 /path/to/kubeconfig
@@ -403,3 +403,54 @@ KUBECONFIG=/path/to/kubeconfig nico-go/dev/scale-test/run-1000.sh 1000a
 `setup-kind.sh` is steps 1 to 6 above on a new cluster. `run-1000.sh` installs
 MAT, waits for the 3,000 BMC Services and for the initial DPU BMC resets to
 finish, then runs `fleet-up` and `ingestion`.
+
+### Run on 2026-12-08
+
+Run on a new kind cluster on the same 62 GiB Linux host as the 100-host run,
+at `4d5ed874b`. `fleet-up-1000a` ended `go`. `ingestion-1000a` ended `passed`:
+1,000 of 1,000 hosts and 2,000 of 2,000 DPUs, no failed or unknown units, all
+six invariants held. The runner's result is in
+`results/ingestion-1000a.result.json`.
+
+| Measure | 100 hosts | 1,000 hosts |
+| --- | --- | --- |
+| Run length (start to end) | 79 min | 90 min |
+| `host.discovery`, all units | 2,317 s | 2,856 s |
+| `dpu.endToEnd`, all units | 2,313 s | 2,851 s |
+| `host.endToEnd`, all units | 4,713 s | 5,371 s |
+| Expected-machine reply latency p50 / p95 / max | 0.9 / 2.1 ms / - | 0.8 / 1.7 / 18.6 ms |
+| nico-go CPU, pod lifetime | 342 s over 97 min | 3,296 s over 112 min (0.49 cores average) |
+| nico-go peak memory | 179 MB | 671 MB |
+| Postgres CPU, pod lifetime | 357 s | 2,909 s (0.43 cores average) |
+| Postgres peak memory (includes the data directory) | 2.1 GB | 3.3 GB |
+| Database size at the end | 42 MB | 148 MB |
+
+Ten times the fleet added 11 minutes. Most of the wall clock is the
+simulator's own timers (Dell host power-on 390 s, DPU 180 s, acceleration
+factor 1), not nico-go. nico-go logged no ERROR lines and answered no RPC
+with Unimplemented. It restarted once at startup, for the same reason as in
+the 100-host run. Postgres ran 2.06 million transactions.
+
+### Against the published Rust numbers
+
+`docs/development/machine-a-tron-scale-testing.md` reports, for Core in Rust
+with 1,000 hosts and 2 DPUs each, "about 25 min total, creation about 240
+machines/min", and at 20,016 hosts 25 to 26 cores and 46 GiB for nico-api and
+23 to 24 cores for Postgres, with the database near 31 GB per 1,000 hosts.
+
+These are not a like-for-like comparison, and no speed-up should be claimed
+from them:
+
+- Wall clock: this run took 90 minutes where the document says 25. The
+  100-host run took 79, so the time here is set by the simulator timers in
+  this revision. Why the document's run was faster was not investigated.
+- CPU and memory: the document gives resource figures at 10,008 and 20,016
+  hosts, not at 1,000, and on a different machine. The nico-go figures above
+  are at 1,000 hosts only.
+- Database size: nico-go's 148 MB after 90 minutes is far below 31 GB per
+  1,000 hosts, but the Rust figure comes from runs of 8 to 11 hours, and
+  nico-go does not yet run every writer Core does (see the table of gaps
+  above).
+
+A real delta needs Core in Rust run through the same `setup-kind.sh` and
+`run-1000.sh` on the same host, or nico-go run at 10,008 hosts.

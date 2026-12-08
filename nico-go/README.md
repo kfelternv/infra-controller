@@ -31,7 +31,7 @@ stubs from `rest-api/proto/core/gen/v1`; the Rust it is ported from is in
 
 States after `Ready` (assignment, reprovisioning, maintenance, rotation) are
 not ported and return an explicit error. Request authorization is not
-enforced. The DPF path has only been tested against a fake Kubernetes API.
+enforced.
 
 ## Forge RPCs
 
@@ -53,8 +53,8 @@ Core's defaults; unknown keys are an error. The keys are defined in
 `internal/server/config.go`. `dev/site-config.sim.json` holds the values for
 a machine-a-tron run and `dev/credentials.sim.json` the matching credential
 file. `dev/site-config.scale.json` is the scale-test Core config, and
-`dev/scale-test/` holds an untested plan for running the scale-test runner
-against nico-go in a kind cluster. Paths in the config are relative to the working directory.
+`dev/scale-test/` holds the steps for running the scale-test runner against
+nico-go in a kind cluster, and the result of one passing 100-host run. Paths in the config are relative to the working directory.
 
 Flags replace config values: `-database-url` (env `NICO_GO_DATABASE_URL`),
 `-migrations-dir` (env `NICO_GO_MIGRATIONS_DIR`), `-grpc-listen`,

@@ -6,11 +6,10 @@ chart `helm/scale-test`), the site health probe, machine-a-tron (MAT) with
 `mat-k8s-controller`, `dpf-sim-controller`, and a Prometheus metrics store.
 nico-go takes the place of `nico-api`.
 
-Nothing here has been deployed. The charts were rendered and the config was
-loaded on a Mac ([Dry validation](#dry-validation)); no cluster, image build
-or Postgres was used. Paths are relative to the repository root. File and line
-references are to the revision this file was written at (`1c55394fb` plus the
-working tree).
+This plan was run once, on 2026-12-08, on a 16-core x86 Linux box at
+`20f91fb28`: see [Run on 2026-12-08](#run-on-2026-12-08). Paths are relative
+to the repository root. File and line references are to the revision this
+file was written at (`1c55394fb` plus the working tree).
 
 ## Files
 
@@ -293,8 +292,9 @@ a superset.
 
 ## Blockers and gaps
 
-Ordered by how likely each is to stop a pass. "Not verified" means it needs a
-run to know; none of this was run.
+Ordered by how likely each was expected to stop a pass. This table was written
+before the run. Items 1, 2, 3 and 14 did not stop it: see
+[Run on 2026-12-08](#run-on-2026-12-08).
 
 | # | What | Class | Evidence | Effect |
 | --- | --- | --- | --- | --- |
@@ -351,3 +351,40 @@ from `/var/run/secrets/nico-admin`, and the Secret
 `helm template` has no cluster, so the MAT chart's `lookup` of the site
 credentials Secret renders nothing; that needs `--dry-run=server`. The
 manifests were rendered, not applied or schema-checked against an API server.
+
+## Run on 2026-12-08
+
+The steps above were run as written on a single-node kind cluster with the
+100-host Dell profile, at `20f91fb28`, with all six images built locally from
+that tree. `fleet-up` returned `go`. `ingestion` returned `passed`: 100 of 100
+hosts and 200 of 200 DPUs, every invariant held. The runner's result file is
+`results/ingestion-2.result.json`.
+
+| Stage | Time to 100% |
+| --- | --- |
+| `host.discovery` | 2,317 s |
+| `dpu.endToEnd` | 2,313 s |
+| `host.endToEnd` | 4,713 s |
+
+The stage window is 4,800 s, so the pass had 87 s to spare. Most of the time
+is the simulator: the MAT Dell profile takes 390 s for each host power-on and
+180 s for each DPU, and the flow power-cycles a host several times.
+
+Over the 97 minutes the nico-go pod was up it used 342 CPU-seconds and peaked
+at 179 MB; the Postgres pod used 357 CPU-seconds and peaked at 2.1 GB, which
+includes its memory-backed data directory. The database was 42 MB at the end.
+The nico-go log has no ERROR line and no `Unimplemented` answer after startup.
+
+What the run showed that the plan did not say:
+
+- nico-go restarted once at startup: the DPF client got `storage is
+  (re)initializing` from the API server right after the CRDs were installed.
+  The runner reports it under `controlPlanePods` and accepts it.
+- The first `ingestion` attempt (`ingestion-1`) ended `notReady` on the `bmc`
+  check. About two minutes after MAT starts, nico-go finds the DPU BMCs
+  through their factory credentials and resets each once, as Core does
+  (`crates/preingestion-manager/src/lib.rs` `InitialBmcResetPhase`), and a
+  reset BMC answers 503 for 90 s. Start `ingestion` once every BMC answers
+  again. The passing run used `--set runner.runId=ingestion-2`.
+- `kind create cluster` was given `--kubeconfig <file>` so that it did not
+  change the current context of the box's default kubeconfig.

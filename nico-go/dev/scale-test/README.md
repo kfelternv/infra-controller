@@ -454,3 +454,33 @@ from them:
 
 A real delta needs Core in Rust run through the same `setup-kind.sh` and
 `run-1000.sh` on the same host, or nico-go run at 10,008 hosts.
+
+### Capacity estimate
+
+Measured on nico-go, per machine (a host or a DPU):
+
+| | 300 machines | 3,000 machines |
+| --- | --- | --- |
+| nico-go CPU during bring-up | 0.20 millicores | 0.16 millicores |
+| nico-go CPU at rest, all Ready (4.2 h after the run) | not measured | 0.19 millicores |
+| nico-go memory above a 125 MB base | 0.18 MB | 0.18 MB |
+| Postgres CPU during bring-up | 0.20 millicores | 0.14 millicores |
+
+All 3,000 machines were in bring-up at the same time (every one in `dpuinit`
+at 08:48 UTC). At that load the machine state controller iteration averaged
+11 ms (worst 5-minute p99 133 ms), the connection pool peaked at 82 in use of
+900 with no waits, and a site explorer run averaged 9 s of its 30 s interval.
+The limit on concurrent bring-up was not reached, so it is not known.
+
+The published Rust figures at 20,016 hosts (60,048 machines, plus 10,008
+switch trays) are 25 to 26 cores mean and 46 GiB for nico-api during
+bring-up, 35 cores and 51 GiB at rest, and 23 to 24 cores for Postgres. That
+is 0.42 millicores and 0.77 MB per machine during bring-up and 0.58
+millicores at rest.
+
+If nico-go stays linear to 60,048 machines it needs about 10 cores and 11 GB
+during bring-up and about 11 cores at rest: roughly 2.5 to 3 times less CPU
+and 4 times less memory than the Rust figures. This is an extrapolation of
+20 times from two points, across different hardware and a different fleet
+(Dell hosts here, GB200 racks with switches there), and nico-go does not run
+authorization or the managers listed in the table of gaps.

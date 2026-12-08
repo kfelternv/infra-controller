@@ -1,0 +1,13 @@
+# 1,000-host run. Apply after scale-test-common.yaml and the fleet-up or
+# ingestion file, and set runner.runId on the command line.
+inventory:
+  expected:
+    hosts: 1000
+    dpus: 2000
+
+runner:
+  # A 4 h stage window (wholeRunSeconds - finalizeSeconds). The 100-host run
+  # needed 4,713 s of the default 4,800 s window, nearly all of it simulator
+  # power-on time, so the default leaves no room for a larger fleet.
+  wholeRunSeconds: 16200
+  activeDeadlineSeconds: 16320

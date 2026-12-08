@@ -1,0 +1,7 @@
+# 1,000 hosts x 2 DPUs = 3,000 BMCs in one machine-a-tron pod. Apply after
+# machine-a-tron-scale.yaml and machine-a-tron.yaml.
+pods:
+  mat-0:
+    machines:
+      compute:
+        hostCount: 1000

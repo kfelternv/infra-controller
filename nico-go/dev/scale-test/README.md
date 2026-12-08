@@ -388,3 +388,18 @@ What the run showed that the plan did not say:
   again. The passing run used `--set runner.runId=ingestion-2`.
 - `kind create cluster` was given `--kubeconfig <file>` so that it did not
   change the current context of the box's default kubeconfig.
+
+## 1,000 hosts
+
+Staged, not run. `values/machine-a-tron-1000.yaml` and
+`values/scale-test-1000.yaml` raise the fleet to 1,000 hosts and 2,000 DPUs
+and the stage window to 4 h. With the images built, from the repository root:
+
+```bash
+nico-go/dev/scale-test/setup-kind.sh nico-go-scale-1000 /path/to/kubeconfig
+KUBECONFIG=/path/to/kubeconfig nico-go/dev/scale-test/run-1000.sh 1000a
+```
+
+`setup-kind.sh` is steps 1 to 6 above on a new cluster. `run-1000.sh` installs
+MAT, waits for the 3,000 BMC Services and for the initial DPU BMC resets to
+finish, then runs `fleet-up` and `ingestion`.

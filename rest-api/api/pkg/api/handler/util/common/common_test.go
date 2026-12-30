@@ -4372,3 +4372,39 @@ func testExecuteFirmwareUpdateWorkflowIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestGetTenantRoutingViewSites(t *testing.T) {
+	ctx := context.Background()
+	dbSession := testCommonInitDB(t)
+	defer dbSession.Close()
+	TestSetupSchema(t, dbSession)
+	user := testCommonBuildUser(t, dbSession, uuid.NewString(), []string{"routing-provider"}, []string{authz.ProviderAdminRole})
+	owner := testCommonBuildInfrastructureProvider(t, dbSession, "Routing Provider", "routing-provider", user)
+	foreign := testCommonBuildInfrastructureProvider(t, dbSession, "Other Routing Provider", "other-routing-provider", user)
+	granted := testCommonBuildSite(t, dbSession, owner, "Granted Site", user)
+	denied := testCommonBuildSite(t, dbSession, owner, "Denied Site", user)
+	other := testCommonBuildSite(t, dbSession, foreign, "Other Site", user)
+	for _, status := range []string{cdbm.TenantAccountStatusReady, cdbm.TenantAccountStatusPending} {
+		t.Run(status, func(t *testing.T) {
+			tenant := cdbm.TestBuildTenant(t, dbSession, status, "routing-"+status, user)
+			TestBuildTenantAccountWithCapabilities(t, dbSession, owner, &tenant.ID, tenant.Org, status, user, cdbm.TenantAccountConfig{
+				RoutingSiteOverrides: map[uuid.UUID]cdbm.TenantRoutingConfig{
+					granted.ID: {ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+					denied.ID:  {ViewEffectiveRoutingProfile: cutil.GetPtr(false)},
+					other.ID:   {ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+				},
+			})
+			cdbm.TestBuildTenantSite(t, dbSession, tenant, denied, &cdbm.TenantSiteConfig{TargetedInstanceCreation: cutil.GetPtr(true)}, user)
+			siteIDs := []uuid.UUID{granted.ID, denied.ID, other.ID}
+			visible, err := GetTenantRoutingViewSites(ctx, dbSession, tenant.ID, siteIDs)
+			require.NoError(t, err)
+			for _, siteID := range siteIDs {
+				permissions, err := cdbm.GetTenantRoutingPermissions(ctx, nil, dbSession, tenant, siteID)
+				require.NoError(t, err)
+				want := status == cdbm.TenantAccountStatusReady && siteID == granted.ID
+				assert.Equal(t, want, permissions.ViewEffectiveRoutingProfile)
+				assert.Equal(t, want, visible[siteID])
+			}
+		})
+	}
+}

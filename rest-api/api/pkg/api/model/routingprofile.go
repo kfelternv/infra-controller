@@ -343,19 +343,17 @@ func (p *APISiteRoutingProfileDefinition) FromProto(raw *corev1.NamedRoutingProf
 	p.Config.TenantPrefixOverlapEligible = config.TenantPrefixOverlapEligible
 }
 
-// APITenantRoutingProfile describes the routing profiles a Tenant may select
-// for VPC creation at one Site.
+// APITenantRoutingProfile describes a Tenant's default and visible alternatives at one Site.
 type APITenantRoutingProfile struct {
 	// DefaultRoutingProfile is the profile Core applies when a VPC omits routingProfile.
 	DefaultRoutingProfile string `json:"defaultRoutingProfile"`
-	// PermittedRoutingProfiles contains the profiles this Tenant may choose during VPC creation.
+	// PermittedRoutingProfiles lists visible profiles within the Tenant's access tier.
 	// Choosing DefaultRoutingProfile inherits it without sending an explicit override.
 	PermittedRoutingProfiles []string `json:"permittedRoutingProfiles"`
 }
 
 // FromProto populates the REST response from Core's Tenant lookup. When the
-// Tenant lacks the site-scoped write privilege, only its inheritable default is
-// exposed as selectable.
+// Tenant cannot browse profiles at the Site, only the default is visible.
 func (atrp *APITenantRoutingProfile) FromProto(response *corev1.FindTenantResponse, allowAlternatives bool) {
 	*atrp = APITenantRoutingProfile{PermittedRoutingProfiles: []string{}}
 	if response == nil || response.GetTenant() == nil {

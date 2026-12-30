@@ -538,6 +538,15 @@ func TestTenantAccountHandler_Update(t *testing.T) {
 	okBody2, err := json.Marshal(model.APITenantAccountUpdateRequest{TenantContactID: cutil.GetPtr(tnUser.ID.String())})
 	assert.Nil(t, err)
 
+	otherProvider := testTenantAccountBuildInfrastructureProvider(t, dbSession, "Other Provider", "other-provider-org", ipUser)
+	otherSite := testTenantAccountBuildSite(t, dbSession, otherProvider, "foreign-site", ipUser)
+	foreignRouting := model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{BrowseRoutingProfiles: cutil.GetPtr(false)},
+		{SiteIDs: []string{otherSite.ID.String()}, BrowseRoutingProfiles: cutil.GetPtr(true)},
+	}
+	foreignRoutingBody, err := json.Marshal(model.APITenantAccountUpdateRequest{SiteCapabilities: &foreignRouting})
+	require.NoError(t, err)
+
 	cfg := common.GetTestConfig()
 	tempClient := &tmocks.Client{}
 
@@ -562,6 +571,17 @@ func TestTenantAccountHandler_Update(t *testing.T) {
 		persistedTenantID      *uuid.UUID
 		verifyChildSpanner     bool
 	}{
+		{
+			name:            "rejects routing-only overrides for another Provider's Site",
+			reqOrgName:      ipOrg,
+			reqBody:         foreignRoutingBody,
+			user:            ipUser,
+			taID:            ta3.ID.String(),
+			ta:              ta3,
+			expectedErr:     true,
+			expectedStatus:  http.StatusBadRequest,
+			expectedMessage: "Site is not owned by the Tenant Account Infrastructure Provider",
+		},
 		{
 			name:           "error when user not found in request context",
 			reqOrgName:     tnOrg1,
@@ -854,7 +874,11 @@ func TestTenantAccountHandler_UpdateSiteCapabilities(t *testing.T) {
 	}
 	_, response := sendUpdate(siteOverrideCaps)
 	assert.Equal(t, []model.APITenantAccountSiteCapability{
-		{SiteIDs: []string{}, TargetedInstanceCreation: true},
+		{
+			SiteIDs: []string{}, TargetedInstanceCreation: true,
+			ViewEffectiveRoutingProfile: true, CreateVpcRoutingProfile: true, UpdateVpcRoutingProfile: true,
+			BrowseRoutingProfiles: true, UpdateTenantRoutingProfile: true,
+		},
 		{
 			SiteIDs:                  []string{site.ID.String()},
 			TargetedInstanceCreation: false,
@@ -943,6 +967,73 @@ func TestTenantAccountHandler_UpdateSiteCapabilities(t *testing.T) {
 	crossTenantSiteConfig, err = tenantSiteDAO.GetByID(ctx, nil, crossTenantSiteConfig.ID, nil)
 	require.NoError(t, err)
 	assert.Nil(t, crossTenantSiteConfig.Config.CrossTenantInterfaceCreation)
+
+	// Neither the legacy flag nor another Site's settings may collapse two
+	// different routing choices into a single account response.
+	_, response = sendUpdate(model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{
+			TargetedInstanceCreation:    cutil.GetPtr(false),
+			ViewEffectiveRoutingProfile: cutil.GetPtr(false),
+			CreateVpcRoutingProfile:     cutil.GetPtr(false),
+			UpdateVpcRoutingProfile:     cutil.GetPtr(true),
+			BrowseRoutingProfiles:       cutil.GetPtr(false),
+			UpdateTenantRoutingProfile:  cutil.GetPtr(false),
+		},
+		{SiteIDs: []string{site.ID.String()}, ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+		{SiteIDs: []string{allocatedSite.ID.String()}, BrowseRoutingProfiles: cutil.GetPtr(true)},
+	})
+	wantRouting := []model.APITenantAccountSiteCapability{
+		{SiteIDs: []string{}, UpdateVpcRoutingProfile: true},
+		{SiteIDs: []string{allocatedSite.ID.String()}, UpdateVpcRoutingProfile: true, BrowseRoutingProfiles: true},
+		{SiteIDs: []string{site.ID.String()}, UpdateVpcRoutingProfile: true, ViewEffectiveRoutingProfile: true},
+	}
+	require.Equal(t, wantRouting, response.SiteCapabilities)
+
+	_, response = sendUpdate(model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{CrossTenantInterfaceCreation: cutil.GetPtr(true)},
+	})
+	for i := range wantRouting {
+		wantRouting[i].CrossTenantInterfaceCreation = true
+	}
+	require.Equal(t, wantRouting, response.SiteCapabilities)
+
+	_, response = sendUpdate(model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+		{SiteIDs: []string{site.ID.String(), allocatedSite.ID.String()}, ViewEffectiveRoutingProfile: cutil.GetPtr(false)},
+	})
+	require.Len(t, response.SiteCapabilities, 3)
+	assert.True(t, response.SiteCapabilities[0].ViewEffectiveRoutingProfile)
+	assert.False(t, response.SiteCapabilities[1].ViewEffectiveRoutingProfile)
+	assert.False(t, response.SiteCapabilities[2].ViewEffectiveRoutingProfile)
+	_, err = tenantSiteDAO.GetByTenantIDAndSiteID(ctx, nil, tenant.ID, site.ID, nil)
+	assert.ErrorIs(t, err, cdb.ErrDoesNotExist, "routing-only updates must not establish a Site association")
+	updatedTenantAccount, err = tenantAccountDAO.GetByID(ctx, nil, tenantAccount.ID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, cutil.GetPtr(false), updatedTenantAccount.Config.RoutingSiteOverrides[site.ID].ViewEffectiveRoutingProfile)
+	assert.Equal(t, cutil.GetPtr(false), updatedTenantAccount.Config.RoutingSiteOverrides[allocatedSite.ID].ViewEffectiveRoutingProfile)
+
+	// Replacing view access alone must leave the browse override in place.
+	_, response = sendUpdate(model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{ViewEffectiveRoutingProfile: cutil.GetPtr(false)},
+	})
+	assert.Equal(t, wantRouting[:2], response.SiteCapabilities)
+	updatedTenantAccount, err = tenantAccountDAO.GetByID(ctx, nil, tenantAccount.ID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, cutil.GetPtr(false), updatedTenantAccount.Config.ViewEffectiveRoutingProfile)
+	assert.Equal(t, cutil.GetPtr(true), updatedTenantAccount.Config.UpdateVpcRoutingProfile)
+	assert.Equal(t, map[uuid.UUID]cdbm.TenantRoutingConfig{
+		allocatedSite.ID: {BrowseRoutingProfiles: cutil.GetPtr(true)},
+	}, updatedTenantAccount.Config.RoutingSiteOverrides)
+
+	_, response = sendUpdate(model.APITenantAccountSiteCapabilitiesUpdateRequest{
+		{BrowseRoutingProfiles: cutil.GetPtr(false)},
+	})
+	assert.Equal(t, wantRouting[:1], response.SiteCapabilities)
+	updatedTenantAccount, err = tenantAccountDAO.GetByID(ctx, nil, tenantAccount.ID, nil)
+	require.NoError(t, err)
+	assert.Empty(t, updatedTenantAccount.Config.RoutingSiteOverrides)
+	_, err = tenantSiteDAO.GetByID(ctx, nil, allocatedTenantSite.ID, nil)
+	require.NoError(t, err)
 }
 
 func TestTenantAccountHandler_GetByID(t *testing.T) {

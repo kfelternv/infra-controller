@@ -258,18 +258,13 @@ func (cvh CreateVPCHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusPreconditionFailed, "Site does not advertise support for SLAAC-enabled VPCs", nil)
 	}
 
-	// TargetedInstanceCreation supplies both policies, but keep write authorization
-	// separate from effective-profile response visibility.
-	tenantCanSetRoutingProfile := false
-	tenantCanViewEffectiveRoutingProfile := false
+	var routingPermissions cdbm.TenantRoutingPermissions
 	if cdbm.VpcTypeSupportsRoutingProfile(networkVirtualizationType) || apiRequest.RoutingProfile != nil {
-		tenantHasTargetedInstanceCreation, err := common.TenantHasTargetedInstanceCreation(ctx, nil, cvh.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &site.ID})
+		routingPermissions, err = cdbm.GetTenantRoutingPermissions(ctx, nil, cvh.dbSession, tenant, site.ID)
 		if err != nil {
-			logger.Error().Err(err).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
+			logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
 			return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to verify privileges for Site", nil)
 		}
-		tenantCanSetRoutingProfile = tenantHasTargetedInstanceCreation
-		tenantCanViewEffectiveRoutingProfile = tenantHasTargetedInstanceCreation
 	}
 
 	if apiRequest.RoutingProfileOverrides != nil && !cdbm.VpcTypeSupportsRoutingProfile(networkVirtualizationType) {
@@ -277,15 +272,14 @@ func (cvh CreateVPCHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusBadRequest, fmt.Sprintf("Routing profile overrides are not supported for network virtualization type: %s", *networkVirtualizationType), nil)
 	}
 
-	if apiRequest.RoutingProfileOverrides != nil && !tenantCanSetRoutingProfile {
+	if apiRequest.RoutingProfileOverrides != nil && !routingPermissions.CreateVpcRoutingProfile {
 		logger.Warn().Msg("tenant does not have sufficient privileges to set `routingProfileOverrides`")
 		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "Tenant does not have sufficient privileges to set `routingProfileOverrides`", nil)
 	}
 
 	var routingProfile *string
 	if apiRequest.RoutingProfile != nil {
-		// Routing-profile writes require TargetedInstanceCreation for the VPC's Site.
-		if !tenantCanSetRoutingProfile {
+		if !routingPermissions.CreateVpcRoutingProfile {
 			logger.Warn().Msg("tenant does not have sufficient privileges to set `routingProfile`")
 			return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "Tenant does not have sufficient privileges to set `routingProfile`", nil)
 		}
@@ -618,7 +612,7 @@ func (cvh CreateVPCHandler) Handle(c echo.Context) error {
 		return timeoutResp()
 	}
 
-	apiVpc := model.NewAPIVpc(*vpc, statusDetails, tenantCanViewEffectiveRoutingProfile)
+	apiVpc := model.NewAPIVpc(*vpc, statusDetails, routingPermissions.ViewEffectiveRoutingProfile)
 
 	logger.Info().Msg("finishing API handler")
 
@@ -737,18 +731,13 @@ func (uvh UpdateVPCHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "VPC does not belong to current Tenant", nil)
 	}
 
-	// TargetedInstanceCreation supplies both policies, but keep write authorization
-	// separate from effective-profile response visibility.
-	tenantCanSetRoutingProfile := false
-	tenantCanViewEffectiveRoutingProfile := false
+	var routingPermissions cdbm.TenantRoutingPermissions
 	if cdbm.VpcTypeSupportsRoutingProfile(vpc.NetworkVirtualizationType) {
-		tenantHasTargetedInstanceCreation, err := common.TenantHasTargetedInstanceCreation(ctx, nil, uvh.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &vpc.SiteID})
+		routingPermissions, err = cdbm.GetTenantRoutingPermissions(ctx, nil, uvh.dbSession, tenant, vpc.SiteID)
 		if err != nil {
-			logger.Error().Err(err).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
+			logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
 			return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
 		}
-		tenantCanSetRoutingProfile = tenantHasTargetedInstanceCreation
-		tenantCanViewEffectiveRoutingProfile = tenantHasTargetedInstanceCreation
 	}
 
 	if apiRequest.RoutingProfileOverrides != nil && !cdbm.VpcTypeSupportsRoutingProfile(vpc.NetworkVirtualizationType) {
@@ -760,7 +749,7 @@ func (uvh UpdateVPCHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusBadRequest, fmt.Sprintf("Routing profile overrides are not supported for network virtualization type: %s", networkVirtualizationType), nil)
 	}
 
-	if apiRequest.RoutingProfileOverrides != nil && !tenantCanSetRoutingProfile {
+	if apiRequest.RoutingProfileOverrides != nil && !routingPermissions.UpdateVpcRoutingProfile {
 		logger.Warn().Msg("tenant does not have sufficient privileges to set `routingProfileOverrides`")
 		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "Tenant does not have sufficient privileges to set `routingProfileOverrides`", nil)
 	}
@@ -1140,7 +1129,7 @@ func (uvh UpdateVPCHandler) Handle(c echo.Context) error {
 	}
 
 	// Create response
-	apiVpc := model.NewAPIVpc(*vpc, ssds, tenantCanViewEffectiveRoutingProfile)
+	apiVpc := model.NewAPIVpc(*vpc, ssds, routingPermissions.ViewEffectiveRoutingProfile)
 
 	logger.Info().Msg("finishing API handler")
 	return c.JSON(http.StatusOK, apiVpc)
@@ -1264,9 +1253,9 @@ func (uvvh UpdateVPCVirtualizationHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusBadRequest, "Error validating VPC virtualization update request data", verr)
 	}
 
-	tenantCanViewEffectiveRoutingProfile, err := common.TenantHasTargetedInstanceCreation(ctx, nil, uvvh.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &vpc.SiteID})
+	routingPermissions, err := cdbm.GetTenantRoutingPermissions(ctx, nil, uvvh.dbSession, tenant, vpc.SiteID)
 	if err != nil {
-		logger.Error().Err(err).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
+		logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
 		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
 	}
 
@@ -1419,7 +1408,7 @@ func (uvvh UpdateVPCVirtualizationHandler) Handle(c echo.Context) error {
 	}
 
 	// Create response
-	apiVpc := model.NewAPIVpc(*uv, ssds, tenantCanViewEffectiveRoutingProfile)
+	apiVpc := model.NewAPIVpc(*uv, ssds, routingPermissions.ViewEffectiveRoutingProfile)
 
 	logger.Info().Msg("finishing API handler")
 	return c.JSON(http.StatusOK, apiVpc)
@@ -1527,13 +1516,13 @@ func (gvh GetVPCHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "VPC does not belong to current Tenant", nil)
 	}
 
-	tenantCanViewEffectiveRoutingProfile := false
+	var routingPermissions cdbm.TenantRoutingPermissions
 	// Existing non-FNN rows can carry cached effective state, so gate that state
 	// instead of hiding it solely based on VPC type.
 	if cdbm.VpcTypeSupportsRoutingProfile(vpc.NetworkVirtualizationType) || vpc.EffectiveRoutingProfile != nil {
-		tenantCanViewEffectiveRoutingProfile, err = common.TenantHasTargetedInstanceCreation(ctx, nil, gvh.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &vpc.SiteID})
+		routingPermissions, err = cdbm.GetTenantRoutingPermissions(ctx, nil, gvh.dbSession, tenant, vpc.SiteID)
 		if err != nil {
-			logger.Error().Err(err).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
+			logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
 			return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
 		}
 	}
@@ -1548,7 +1537,7 @@ func (gvh GetVPCHandler) Handle(c echo.Context) error {
 	}
 
 	// Create response
-	vc := model.NewAPIVpc(*vpc, ssds, tenantCanViewEffectiveRoutingProfile)
+	vc := model.NewAPIVpc(*vpc, ssds, routingPermissions.ViewEffectiveRoutingProfile)
 
 	logger.Info().Msg("finishing API handler")
 
@@ -1710,16 +1699,6 @@ func (gavh GetAllVPCHandler) Handle(c echo.Context) error {
 	}
 	tenant := tenants[0]
 
-	privilegedSiteIDs, err := common.GetPrivilegedAccessSiteIDsForTenant(ctx, nil, gavh.dbSession, &tenant)
-	if err != nil {
-		logger.Error().Err(err).Msg("error resolving privileged Site access for Tenant")
-		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
-	}
-	privilegedSites := make(map[uuid.UUID]bool, len(privilegedSiteIDs))
-	for _, siteID := range privilegedSiteIDs {
-		privilegedSites[siteID] = true
-	}
-
 	// Get all VPCs by Tenant, and Site, if specified
 	vpcDAO := cdbm.NewVpcDAO(gavh.dbSession)
 
@@ -1818,8 +1797,17 @@ func (gavh GetAllVPCHandler) Handle(c echo.Context) error {
 	sdDAO := cdbm.NewStatusDetailDAO(gavh.dbSession)
 
 	sdEntityIDs := []string{}
+	routingSiteIDs := make([]uuid.UUID, 0, len(vpcs))
 	for _, vpc := range vpcs {
 		sdEntityIDs = append(sdEntityIDs, vpc.ID.String())
+		if vpc.EffectiveRoutingProfile != nil {
+			routingSiteIDs = append(routingSiteIDs, vpc.SiteID)
+		}
+	}
+	routingViewSites, err := common.GetTenantRoutingViewSites(ctx, gavh.dbSession, tenant.ID, routingSiteIDs)
+	if err != nil {
+		logger.Error().Err(err).Msg("error resolving Tenant routing visibility for Sites")
+		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
 	}
 	ssds, serr := sdDAO.GetRecentByEntityIDs(ctx, nil, sdEntityIDs, common.RECENT_STATUS_DETAIL_COUNT)
 	if serr != nil {
@@ -1836,7 +1824,7 @@ func (gavh GetAllVPCHandler) Handle(c echo.Context) error {
 	apiVpcs := []model.APIVpc{}
 
 	for _, vpc := range vpcs {
-		apiVpc := model.NewAPIVpc(vpc, ssdMap[vpc.ID.String()], privilegedSites[vpc.SiteID])
+		apiVpc := model.NewAPIVpc(vpc, ssdMap[vpc.ID.String()], routingViewSites[vpc.SiteID])
 		apiVpcs = append(apiVpcs, apiVpc)
 	}
 

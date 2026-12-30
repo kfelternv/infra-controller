@@ -49,7 +49,7 @@ type TenantAccount struct {
 	Created time.Time `json:"created"`
 	// Date/time when the Tenant Account was last updated
 	Updated time.Time `json:"updated"`
-	// Provider-scoped `targetedInstanceCreation` and `crossTenantInterfaceCreation` settings for this Tenant Account. `targetedInstanceCreation` replaces the deprecated tenant-level `capabilities.targetedInstanceCreation` attribute.  The response always begins with one account-default entry whose `siteIds` is empty. Each following entry contains sorted Site IDs whose effective value differs from the account default. A non-null Tenant Site override takes precedence over the account default; a missing override inherits that default.
+	// Provider-scoped capabilities for this Tenant Account. `targetedInstanceCreation` replaces the deprecated tenant-level `capabilities.targetedInstanceCreation` attribute.  The response always begins with one account-default entry whose `siteIds` is empty. Each following entry groups sorted Site IDs with the same effective permissions that differ from the defaults. Site overrides take precedence over account defaults. Each routing permission with neither an override nor an explicit default follows `targetedInstanceCreation` at that Site.
 	SiteCapabilities []TenantAccountSiteCapability `json:"siteCapabilities,omitempty"`
 }
 

@@ -163,9 +163,9 @@ func (r ApiGetCurrentTenantRoutingProfileRequest) Execute() (*TenantRoutingProfi
 /*
 GetCurrentTenantRoutingProfile Retrieve VPC routing profiles for current Tenant
 
-Retrieve the current Tenant's default VPC routing profile and the profiles it may explicitly select at the specified Site.
+Retrieve the current Tenant's default VPC routing profile at the specified Site.
 
-User must have authorization role with `TENANT_ADMIN` suffix. Alternative profiles are returned only when TargetedInstanceCreation is effective for this Tenant at the Site.
+Requires `TENANT_ADMIN` and either ordinary Site access or permission to browse profiles or update the Tenant default at that Site. The response lists alternatives only when `browseRoutingProfiles` is enabled for the Tenant at the Site.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param org Name of the Org
@@ -590,8 +590,8 @@ func (r ApiGetTenantRoutingProfileRequest) Execute() (*TenantRoutingProfile, *ht
 GetTenantRoutingProfile Retrieve VPC routing profiles for a Tenant
 
 Retrieve a Tenant's default and permitted VPC routing profiles at a registered Site with native networking enabled.
-A `TENANT_ADMIN` can read its own Tenant's profile at a Site the Tenant can access. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` can read a Tenant's profile when the Provider owns the Site and the Tenant has a Ready account with that Provider. When a user with `TENANT_ADMIN` and a Provider role reads the org's own Tenant, the Provider rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` rule applies.
-The result includes alternatives only when the Tenant has effective TargetedInstanceCreation at the Site.
+A `TENANT_ADMIN` can read its own Tenant's profile with ordinary Site access or permission to browse profiles or update the Tenant default at that Site. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` can read a Tenant's profile when the Provider owns the Site and the Tenant has a Ready account with that Provider. When a user with `TENANT_ADMIN` and a Provider role reads the org's own Tenant, the Provider rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` rule applies.
+The result includes alternatives only when `browseRoutingProfiles` is enabled for the Tenant at the Site.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param org Name of the caller's Org
@@ -773,13 +773,13 @@ func (r ApiUpdateCurrentTenantRoutingProfileRequest) Execute() (*TenantRoutingPr
 /*
 UpdateCurrentTenantRoutingProfile Update current Tenant default routing profile
 
-Change the current Tenant's default VPC routing profile at one Site. Requires `TENANT_ADMIN` authorization and effective TargetedInstanceCreation for this Tenant at the requested Site.
+Change the current Tenant's default VPC routing profile at one Site. Requires `TENANT_ADMIN` and `updateTenantRoutingProfile` for this Tenant at the requested Site.
 
 A Tenant can select only a profile whose access tier is numerically greater than or equal to that of its current default routing profile; otherwise, the request fails with 403. Unset tiers count as zero. After a Tenant moves to a numerically higher tier (lower access level), it cannot select broader profiles (those with lower numeric access tiers) for its default or for new VPCs. Only the Provider can restore a broader default.
 
 The Tenant must have no active FNN VPCs when changing the profile.
 
-If Core accepts the update but the permitted profiles cannot then be retrieved, the request fails with the retrieval error, and its message states that the default was updated.
+The response lists only the new default unless `browseRoutingProfiles` is enabled for the Tenant at the Site. If retrieving alternatives fails after the change, the error states that the default was updated.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param org Name of the Org
@@ -975,7 +975,7 @@ Change the Tenant's default VPC routing profile at one Site.
 
 The Tenant must have no active FNN VPCs when changing the profile.
 
-If the Tenant has effective TargetedInstanceCreation at the Site, the response lists its permitted profiles, which are retrieved after the update. If Core accepts the update but they cannot be retrieved, the request fails with the retrieval error, and its message states that the default was updated. Otherwise, the response lists only the new default.
+The response lists only the new default unless `browseRoutingProfiles` is enabled for the Tenant at the Site. If retrieving alternatives fails after the change, the error states that the default was updated.
 
 A `TENANT_ADMIN` can update its own Tenant by UUID under the same privilege and profile restrictions as [the current Tenant endpoint](#tag/Tenant/operation/update-current-tenant-routing-profile).
 A `PROVIDER_ADMIN` can update a Tenant with a Ready account linked to the Provider that owns the Site. When a user with both `TENANT_ADMIN` and `PROVIDER_ADMIN` updates the org's own Tenant, the `PROVIDER_ADMIN` rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` restrictions apply. The Site must be Registered with native networking enabled.

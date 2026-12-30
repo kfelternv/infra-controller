@@ -232,13 +232,18 @@ Each tenant can have a `routing_profile_type`. In a production site, this serves
 - If the tenant is configured with a profile that is not present in `fnn.routing_profiles`, VPC creation will fail.
 - An FNN VPC creation request must reference an existing tenant with a routing profile.
 
-For this reason, tenant configuration and API server routing profile configuration must be managed together.
+For REST requests, a Tenant Admin needs `createVpcRoutingProfile` at the Site to supply
+`routingProfile` or `routingProfileOverrides` when creating a VPC. Omitting both uses
+the tenant default and requires no separate routing permission. The Provider Admin
+can configure [routing permissions](../../configuration/tenant_management.md#configuring-routing-permissions)
+independently. Each permission follows `targetedInstanceCreation` at the Site until
+the Provider sets its own account default or Site override.
 
 ## Per-VPC Routing-Profile Overrides
 
 The named profile supplies the baseline policy. `routingProfileOverrides` on a REST VPC create or update request replaces selected properties of that baseline for one VPC. Updating these overrides does not require editing site TOML or restarting the API server. Allow time for the DPU configuration to converge.
 
-For REST updates, use `PATCH /v2/org/{org}/nico/vpc/{id}` in the owning tenant's organization. The caller needs the `TENANT_ADMIN` role suffix, access to the Site, and the `TargetedInstanceCreation` capability must be effective for the tenant at that Site. The VPC's virtualization type must support routing profiles, as FNN does. An unsupported type is rejected with HTTP `400`, and missing override privileges with HTTP `403`.
+For REST updates, use `PATCH /v2/org/{org}/nico/vpc/{id}` in the owning tenant's organization. The caller needs the `TENANT_ADMIN` role suffix, Site access and `updateVpcRoutingProfile` at that Site. The VPC's virtualization type must support routing profiles, as FNN does. An unsupported type is rejected with HTTP `400`, and missing override privileges with HTTP `403`.
 
 For example, this request body overrides the profile's imports with a control-plane service RT and a storage RT. The numbers are illustrative. Preserve every import required by the site's policy. Each RT is an object with `asn` and `vni` unsigned 32-bit integer fields. Set both explicitly to the values agreed with the network team. The `vni` member here is the RT's value, not a request to allocate or change the VPC's VNI.
 
@@ -260,7 +265,7 @@ The replacement semantics are significant:
 - Within the object, an omitted or `null` property inherits its named-profile value. A present list replaces that profile list rather than appending to it. An empty list selects no entries from that profile property. Sending `{}` restores inheritance for all properties.
 - `routeTargetsOnExports` follows the same rules for additional export tags. These lists do not remove the VPC's native RT, an optional site-wide common export RT, active peering imports, or site-wide additional imports that the DPU adds separately. See [Export Route-Targets](vpc_network_virtualization.md#export-route-targets-and-return-path-reachability).
 
-Fetch the VPC before updating it. Afterward, callers with the required capability can inspect `effectiveRoutingProfile` once Site inventory has persisted the resolved policy reported by Core. The REST response omits the field until that value is available. It also omits the field for callers without the required capability. If Core reports no profile, Site inventory clears the cached value. Verify the DPU routes and application connectivity after the policy converges.
+Fetch the VPC before updating it. The VPC response includes `effectiveRoutingProfile` only when the tenant has `viewEffectiveRoutingProfile` at that Site and the resolved settings are available. The same check applies to lists and to create and update responses. Permission to change overrides alone does not reveal the resolved settings. The profile name and the tenant's own overrides remain visible. If Core reports no profile, Site inventory clears the cached value. Verify the DPU routes and application connectivity after the policy converges.
 
 See the [REST schemas and operation descriptions](https://github.com/dsx-ai-factory/infra-controller/blob/main/rest-api/openapi/spec.yaml) for the complete override fields, and the [profile resolver](https://github.com/dsx-ai-factory/infra-controller/blob/main/crates/api-core/src/cfg/file.rs) for inheritance behavior.
 
@@ -304,11 +309,13 @@ Content-Type: application/json
 }
 ```
 
-A `TENANT_ADMIN` whose Tenant has effective TargetedInstanceCreation at the Site can change its own default by sending the same body to `PATCH /v2/org/{org}/nico/tenant/current/routing-profile`, or to the Tenant ID path with its own ID. The Tenant can select only a profile whose access tier is numerically greater than or equal to that of its current default; otherwise, the request fails with HTTP 403. An unset access tier counts as zero. After a Tenant moves to a numerically higher tier, which grants narrower access, it cannot select a broader profile again; only the Provider can restore one. When a user with both `TENANT_ADMIN` and `PROVIDER_ADMIN` updates the org's own Tenant by ID, the Provider rules apply if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the Tenant rules apply.
+A `TENANT_ADMIN` whose Tenant has `updateTenantRoutingProfile` at the Site can change its own default by sending the same body to `PATCH /v2/org/{org}/nico/tenant/current/routing-profile`, or to the Tenant ID path with its own ID. The Tenant can select only a profile whose access tier is numerically greater than or equal to that of its current default. Other choices fail with HTTP 403. An unset access tier counts as zero. After a Tenant moves to a numerically higher tier, only the Provider can restore a broader profile.
+
+When a user with both `TENANT_ADMIN` and `PROVIDER_ADMIN` updates the org's own Tenant by ID, Provider rules apply if the Provider owns the Site and has a Ready account with that Tenant. Otherwise, Tenant rules apply.
 
 REST translates `external`, `internal`, and `privileged-internal` to `EXTERNAL`, `INTERNAL`, and `PRIVILEGED_INTERNAL`; other configured names pass through unchanged. A Provider request for a profile that the Site does not define fails with HTTP 400. A Tenant request for such a profile fails with HTTP 403, because the profile is not among those the Tenant may select.
 
-HTTP 200 returns the new `defaultRoutingProfile` and the `permittedRoutingProfiles` the Tenant may select when creating a VPC. The list contains only the default unless the Tenant has effective TargetedInstanceCreation at the Site. If the update commits but the permitted profiles cannot be retrieved afterward, the request fails with the retrieval error, and its message states that the default was updated. If a submitted update fails with HTTP 500, 503, or 504, it may have committed. Before submitting another request, retrieve the Tenant's profiles by sending `GET` to the same path with the `siteId` query parameter.
+HTTP 200 returns the new `defaultRoutingProfile` and a `permittedRoutingProfiles` list. The list contains only the default unless the Tenant has `browseRoutingProfiles` at the Site. If the update commits but the permitted profiles cannot be retrieved afterward, the request fails with the retrieval error, and its message states that the default was updated. If a submitted update fails with HTTP 500, 503, or 504, it may have committed. Before submitting another request, retrieve the Tenant's profiles by sending `GET` to the same path with the `siteId` query parameter.
 
 This is the recommended workflow for changing a Tenant's routing profile using the REST API. Replace the example host, organizations, IDs, and bearer token with your deployment's values.
 
@@ -330,14 +337,14 @@ This is the recommended workflow for changing a Tenant's routing profile using t
    Authorization: Bearer <access-token>
    ```
 
-   In the response, `defaultRoutingProfile` is the Tenant's current default, and `permittedRoutingProfiles` lists the names of the profiles the Tenant may select at the Site. If the Tenant has effective TargetedInstanceCreation there, the list contains the default and every profile whose access tier is equal to or numerically higher than the default's; otherwise, it contains only the default. A Provider receives the same list, which describes the Tenant's choices rather than the profiles the Provider may assign. If the default is empty, a `PROVIDER_ADMIN` must set the initial profile through the Tenant ID endpoint before tenant self-service can be used.
+   In the response, `defaultRoutingProfile` is the Tenant's current default. With `browseRoutingProfiles`, `permittedRoutingProfiles` lists the default and all profiles at or above its numeric tier. Without it, the list contains only the default. A Provider sees the same list. If the default is empty, a `PROVIDER_ADMIN` must set the initial profile through the Tenant ID endpoint before tenant self-service can be used.
 
 2. Confirm that the desired routing profile is defined at the Site and that the caller may assign it:
 
    - A `PROVIDER_ADMIN` can assign any routing profile defined at the Site.
-   - A `TENANT_ADMIN` can change its own default only if its Tenant has effective TargetedInstanceCreation at the Site, and the desired profile must appear in the `permittedRoutingProfiles` returned in step 1. Otherwise, the update fails with HTTP 403.
+   - A `TENANT_ADMIN` needs `updateTenantRoutingProfile` at the Site and an eligible profile name. A Tenant without `browseRoutingProfiles` can still supply a known name. Missing update permission or a profile outside the allowed tier returns HTTP 403.
 
-   To see full profile definitions rather than only their names, send the following request in the caller's own org. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` whose Provider owns the Site receives every profile. A `TENANT_ADMIN` whose Tenant has effective TargetedInstanceCreation at the Site sends the request to the Tenant's org, such as `example-tenant`, and receives only profiles whose access tier is equal to or numerically higher than that of its default:
+   To see full profile definitions, send the following request in the caller's own org. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` whose Provider owns the Site receives every profile. A `TENANT_ADMIN` with `browseRoutingProfiles` at that Site uses the Tenant's org, such as `example-tenant`, and receives only profiles at or above the numeric tier of the Tenant's default.
 
    ```http
    GET /v2/org/example-provider/nico/site/routing-profile?siteId=497f6eca-6276-4993-bfeb-53cbbbba6f08 HTTP/1.1
@@ -347,7 +354,7 @@ This is the recommended workflow for changing a Tenant's routing profile using t
 
    By default this request will return only 20 results at a time. Users can append the query parameters `pageSize=<value>` and `pageNumber=<value>` to the URL to control how many results are returned and which page of results they see. Ex: `GET /v2/org/example-provider/nico/site/routing-profile?siteId=497f6eca-6276-4993-bfeb-53cbbbba6f08&pageSize=50&pageNumber=2`.
 
-   Users may add the optional `internal` and `minimumAccessTier` query parameters to filter the list. Both Providers and privileged `TENANT_ADMIN` users can retrieve a single routing profile definition by name by making a call to `GET /v2/org/{org}/nico/site/routing-profile/{profileName}?siteId=<site-id>`. For Tenant users, retrieving a profile whose access tier is below the Tenant's default (treating a profile with an unset tier as zero) or setting `minimumAccessTier` below that default fails with HTTP 403.
+   Users may add the optional `internal` and `minimumAccessTier` query parameters to filter the list. Both Providers that own the Site and `TENANT_ADMIN` users with `browseRoutingProfiles` at that Site can retrieve a single routing profile definition by name by making a call to `GET /v2/org/{org}/nico/site/routing-profile/{profileName}?siteId=<site-id>`. For Tenant users, retrieving a profile whose access tier is below the Tenant's default (treating a profile with an unset tier as zero) or setting `minimumAccessTier` below that default fails with HTTP 403.
 
 3. Confirm that the Tenant has no active FNN VPCs.
 

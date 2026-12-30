@@ -383,6 +383,19 @@ func testVPCBuildNVLinkLogicalPartition(t *testing.T, dbSession *cdb.Session, na
 	return nvllp
 }
 
+// testVPCBuildRoutingTenant grants only the specified routing permissions on a Site with an Allocation.
+func testVPCBuildRoutingTenant(t *testing.T, db *cdb.Session, ip *cdbm.InfrastructureProvider, site *cdbm.Site, routing cdbm.TenantRoutingConfig) (*cdbm.User, *cdbm.Tenant) {
+	t.Helper()
+	org := uuid.NewString()
+	user := testVPCBuildUser(t, db, uuid.NewString(), org, []string{authz.TenantAdminRole})
+	tenant := testVPCBuildTenant(t, db, org, org, user)
+	common.TestBuildTenantAccountWithCapabilities(t, db, ip, &tenant.ID, org, cdbm.TenantAccountStatusReady, user, cdbm.TenantAccountConfig{
+		RoutingSiteOverrides: map[uuid.UUID]cdbm.TenantRoutingConfig{site.ID: routing},
+	})
+	testVPCSiteBuildAllocation(t, db, site, tenant, org, user)
+	return user, tenant
+}
+
 func TestCreateVPCHandler_Handle(t *testing.T) {
 	ctx := context.Background()
 	type fields struct {
@@ -536,6 +549,8 @@ func TestCreateVPCHandler_Handle(t *testing.T) {
 	scp.IDClientMap[st3.ID.String()] = tst3
 
 	vpcWithAllocatedVniName := "Test VPC with allocated VNI"
+	writer, writerTenant := testVPCBuildRoutingTenant(t, dbSession, ip, st1, cdbm.TenantRoutingConfig{CreateVpcRoutingProfile: cutil.GetPtr(true)})
+	writeOnlyVpcName := "Test VPC write only routing profile"
 	vpcWithRoutingProfileName := "Test VPC routing profile"
 	vpcWithRoutingProfileOverridesName := "Test VPC routing profile overrides"
 	vpcWithResolvedRoutingProfileName := "Test VPC resolved routing profile"
@@ -618,7 +633,7 @@ func TestCreateVPCHandler_Handle(t *testing.T) {
 
 	tsc.Mock.On("ExecuteWorkflow", mock.Anything, mock.AnythingOfType("internal.StartWorkflowOptions"),
 		"CreateVPCV2", mock.MatchedBy(func(req *corev1.VpcCreationRequest) bool {
-			return req != nil && (req.Name == vpcWithRoutingProfileName || req.Name == vpcWithRoutingProfileOverridesName)
+			return req != nil && (req.Name == vpcWithRoutingProfileName || req.Name == vpcWithRoutingProfileOverridesName || req.Name == writeOnlyVpcName)
 		})).Return(wrunWithEffectiveProfile, nil)
 
 	tsc.Mock.On("ExecuteWorkflow", mock.Anything, mock.AnythingOfType("internal.StartWorkflowOptions"),
@@ -628,7 +643,7 @@ func TestCreateVPCHandler_Handle(t *testing.T) {
 
 	tsc.Mock.On("ExecuteWorkflow", mock.Anything, mock.AnythingOfType("internal.StartWorkflowOptions"),
 		"CreateVPCV2", mock.MatchedBy(func(req *corev1.VpcCreationRequest) bool {
-			return req == nil || (req.Name != unavailableVpcName && req.Name != vpcWithAllocatedVniName && req.Name != vpcWithRoutingProfileName && req.Name != vpcWithRoutingProfileOverridesName && req.Name != vpcWithResolvedRoutingProfileName && req.Name != vpcWithUnpersistedResolvedRoutingProfileName)
+			return req == nil || (req.Name != unavailableVpcName && req.Name != vpcWithAllocatedVniName && req.Name != vpcWithRoutingProfileName && req.Name != vpcWithRoutingProfileOverridesName && req.Name != writeOnlyVpcName && req.Name != vpcWithResolvedRoutingProfileName && req.Name != vpcWithUnpersistedResolvedRoutingProfileName)
 		})).Return(wrun, nil)
 
 	// Mock timeout error
@@ -1018,6 +1033,26 @@ func TestCreateVPCHandler_Handle(t *testing.T) {
 			},
 			wantErr:          false,
 			expectNoMutation: true,
+		},
+		{
+			name:   "tenant can select a profile at creation without seeing effective routing",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqData: &model.APIVpcCreateRequest{
+					Name:                      writeOnlyVpcName,
+					SiteID:                    st1.ID.String(),
+					NetworkVirtualizationType: cutil.GetPtr(cdbm.VpcFNN),
+					RoutingProfile:            cutil.GetPtr(model.APIVpcRoutingProfileInternal),
+					RoutingProfileOverrides:   routingProfileOverrides,
+				},
+				reqOrg:         writerTenant.Org,
+				reqUser:        writer,
+				respCode:       http.StatusCreated,
+				expectedStatus: cdbm.VpcStatusProvisioning,
+				expectedStatusDetails: []expectedStatusDetail{
+					{status: cdbm.VpcStatusProvisioning, message: "VPC provisioning has been initiated on Site"},
+				},
+			},
 		},
 		// A privileged FNN create forwards and persists every supplied override.
 		{
@@ -1811,9 +1846,14 @@ func TestCreateVPCHandler_Handle(t *testing.T) {
 			}
 			assert.Equal(t, tt.args.reqData.RoutingProfileOverrides.ToDB(), persistedVpc.RoutingProfileOverrides)
 			if tt.args.reqData.RoutingProfileOverrides != nil {
-				// Effective state returned without a VNI is cached and exposed to this privileged tenant.
-				require.NotNil(t, rst.EffectiveRoutingProfile)
-				assert.Equal(t, uint32(6), rst.EffectiveRoutingProfile.AccessTier)
+				// The resolved profile is cached even when it must be withheld from the caller.
+				if tt.args.reqData.Name == writeOnlyVpcName {
+					assert.Nil(t, rst.EffectiveRoutingProfile)
+					assert.NotContains(t, rec.Body.String(), "effectiveRoutingProfile")
+				} else {
+					require.NotNil(t, rst.EffectiveRoutingProfile)
+					assert.Equal(t, uint32(6), rst.EffectiveRoutingProfile.AccessTier)
+				}
 				require.NotNil(t, persistedVpc.EffectiveRoutingProfile)
 				assert.Equal(t, uint32(6), persistedVpc.EffectiveRoutingProfile.AccessTier)
 			}
@@ -2211,6 +2251,16 @@ func TestUpdateVPCHandler_Handle(t *testing.T) {
 	assert.NotNil(t, vpcFNN)
 	vpcFNN.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 2}
 	testUpdateVPC(t, dbSession, vpcFNN)
+	writer, writerTenant := testVPCBuildRoutingTenant(t, dbSession, ip, st, cdbm.TenantRoutingConfig{UpdateVpcRoutingProfile: cutil.GetPtr(true)})
+	writerVpc := testVPCBuildVPC(t, dbSession, "test-vpc-routing-writer", ip, writerTenant, st, cutil.GetPtr(cdbm.VpcFNN), nil, nil, cdbm.VpcStatusReady, writer)
+	writerVpc.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 5}
+	testUpdateVPC(t, dbSession, writerVpc)
+	viewer, viewerTenant := testVPCBuildRoutingTenant(t, dbSession, ip, st, cdbm.TenantRoutingConfig{ViewEffectiveRoutingProfile: cutil.GetPtr(true)})
+	viewerVpc := testVPCBuildVPC(t, dbSession, "test-vpc-routing-viewer", ip, viewerTenant, st, cutil.GetPtr(cdbm.VpcFNN), nil, nil, cdbm.VpcStatusReady, viewer)
+
+	viewerVpc.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 6}
+	testUpdateVPC(t, dbSession, viewerVpc)
+
 	vpcFNNUnprivileged := testVPCBuildVPC(t, dbSession, "test-vpc-fnn-unprivileged", ip, tn3, st, cutil.GetPtr(cdbm.VpcFNN), nil, nil, cdbm.VpcStatusReady, tnu3)
 	assert.NotNil(t, vpcFNNUnprivileged)
 
@@ -2322,6 +2372,8 @@ func TestUpdateVPCHandler_Handle(t *testing.T) {
 		expectNetworkSecurityGroupNil     bool
 		expectedRoutingProfileOverrides   *model.APIVpcRoutingProfileOverrides
 		expectNoRoutingProfileMutation    bool
+		hiddenRoutingTier                 *uint32
+		expectRoutingTier                 *uint32
 	}{
 		{
 			name:   "missing NVLink Logical Partition",
@@ -2374,7 +2426,52 @@ func TestUpdateVPCHandler_Handle(t *testing.T) {
 			},
 			expectedRoutingProfileOverrides: updateRoutingProfileOverrides,
 		},
-		// Tenants without targeted instance creation cannot replace inline definitions.
+		{
+			name:   "write access alone hides cached routing settings on an ordinary update",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqData:  &model.APIVpcUpdateRequest{Description: cutil.GetPtr("new description")},
+				reqVPCID: writerVpc.ID.String(), reqOrg: writerTenant.Org, reqUser: writer, respCode: http.StatusOK,
+			},
+			hiddenRoutingTier: cutil.GetPtr(uint32(5)),
+		},
+		{
+			name:   "update permission alone accepts routing overrides",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqData:  &model.APIVpcUpdateRequest{RoutingProfileOverrides: updateRoutingProfileOverrides},
+				reqVPCID: writerVpc.ID.String(),
+				reqOrg:   writerTenant.Org,
+				reqUser:  writer,
+				respCode: http.StatusOK,
+			},
+			expectedRoutingProfileOverrides: updateRoutingProfileOverrides,
+		},
+		{
+			name:   "viewing effective routing does not authorize updating overrides",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqData:     &model.APIVpcUpdateRequest{RoutingProfileOverrides: updateRoutingProfileOverrides},
+				reqVPCID:    viewerVpc.ID.String(),
+				reqOrg:      viewerTenant.Org,
+				reqUser:     viewer,
+				respCode:    http.StatusForbidden,
+				respMessage: "Tenant does not have sufficient privileges to set `routingProfileOverrides`",
+			},
+			expectNoRoutingProfileMutation: true,
+		},
+		{
+			name:   "ordinary update includes the cached profile for a tenant with view permission",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqData:  &model.APIVpcUpdateRequest{Description: cutil.GetPtr("updated description")},
+				reqVPCID: viewerVpc.ID.String(),
+				reqOrg:   viewerTenant.Org,
+				reqUser:  viewer,
+				respCode: http.StatusOK,
+			},
+			expectRoutingTier: cutil.GetPtr(uint32(6)),
+		},
 		{
 			name: "test VPC update rejects routing profile overrides without targeted instance creation",
 			fields: fields{
@@ -2823,6 +2920,18 @@ func TestUpdateVPCHandler_Handle(t *testing.T) {
 				assert.Equal(t, len(rst.Labels), len(tt.args.reqData.Labels))
 			}
 
+			if tt.hiddenRoutingTier != nil {
+				assert.NotContains(t, rec.Body.String(), "effectiveRoutingProfile")
+				stored, err := cdbm.NewVpcDAO(tt.fields.dbSession).GetByID(ctx, nil, uuid.MustParse(tt.args.reqVPCID), nil)
+				require.NoError(t, err)
+				require.NotNil(t, stored.EffectiveRoutingProfile)
+				assert.Equal(t, *tt.hiddenRoutingTier, stored.EffectiveRoutingProfile.AccessTier)
+			}
+			if tt.expectRoutingTier != nil {
+				require.NotNil(t, rst.EffectiveRoutingProfile)
+				assert.Equal(t, *tt.expectRoutingTier, rst.EffectiveRoutingProfile.AccessTier)
+			}
+
 			if tt.expectedRoutingProfileOverrides != nil {
 				// Verify the response and a fresh DB lookup both hold the replacement object.
 				assert.Equal(t, tt.expectedRoutingProfileOverrides, rst.RoutingProfileOverrides)
@@ -3121,8 +3230,13 @@ func TestUpdateVirtualizationVPCHandler_Handle(t *testing.T) {
 	tnOrgPriv := "test-privileged-tenant-org"
 	tnuPriv := testVPCBuildUser(t, dbSession, "test-starfleet-id-3", tnOrgPriv, tnOrgRoles)
 	tnPriv := testVPCBuildTenant(t, dbSession, "test-privileged-tenant", tnOrgPriv, tnuPriv)
-	common.TestBuildTenantAccountWithTargetedInstanceCreation(t, dbSession, ip, &tnPriv.ID, tnOrgPriv, cdbm.TenantAccountStatusReady, tnuPriv)
+	common.TestBuildTenantAccountWithCapabilities(t, dbSession, ip, &tnPriv.ID, tnOrgPriv, cdbm.TenantAccountStatusReady, tnuPriv, cdbm.TenantAccountConfig{
+		TargetedInstanceCreation: true,
+		TenantRoutingConfig:      cdbm.TenantRoutingConfig{ViewEffectiveRoutingProfile: cutil.GetPtr(false)},
+	})
 	vpcPrivileged := testVPCBuildVPC(t, dbSession, "test-vpc-privileged", ip, tnPriv, st, cutil.GetPtr(cdbm.VpcEthernetVirtualizer), nil, map[string]string{"zone": "west-privileged"}, cdbm.VpcStatusReady, tnuPriv)
+	vpcPrivileged.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 4}
+	testUpdateVPC(t, dbSession, vpcPrivileged)
 
 	e := echo.New()
 	cfg := common.GetTestConfig()
@@ -3445,6 +3559,13 @@ func TestUpdateVirtualizationVPCHandler_Handle(t *testing.T) {
 			}
 
 			assert.Equal(t, *rst.NetworkVirtualizationType, tt.args.reqData.NetworkVirtualizationType)
+			if tt.args.reqVPC == vpcPrivileged {
+				assert.NotContains(t, rec.Body.String(), "effectiveRoutingProfile")
+				persisted, getErr := cdbm.NewVpcDAO(dbSession).GetByID(ctx, nil, vpcPrivileged.ID, nil)
+				require.NoError(t, getErr)
+				require.NotNil(t, persisted.EffectiveRoutingProfile)
+				assert.Equal(t, uint32(4), persisted.EffectiveRoutingProfile.AccessTier)
+			}
 
 			if tt.verifyChildSpanner {
 				span := oteltrace.SpanFromContext(ec.Request().Context())
@@ -3510,6 +3631,11 @@ func TestGetVPCHandler_Handle(t *testing.T) {
 	vpc.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{LeakDefaultRouteFromUnderlay: true, Internal: true, AccessTier: 5}
 	testUpdateVPC(t, dbSession, vpc)
 
+	viewer, viewerTenant := testVPCBuildRoutingTenant(t, dbSession, ip, st, cdbm.TenantRoutingConfig{ViewEffectiveRoutingProfile: cutil.GetPtr(true)})
+	viewerVpc := testVPCBuildVPC(t, dbSession, "test-vpc-viewer", ip, viewerTenant, st, cutil.GetPtr(cdbm.VpcFNN), nil, nil, cdbm.VpcStatusReady, viewer)
+	viewerVpc.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 3}
+	testUpdateVPC(t, dbSession, viewerVpc)
+
 	// The second tenant has no targeted-instance-creation account and must not see effective state.
 	unprivilegedVpc := testVPCBuildVPC(t, dbSession, "test-vpc-unprivileged", ip, tn2, st, cutil.GetPtr(cdbm.VpcFNN), nil, nil, cdbm.VpcStatusReady, tnu2)
 	unprivilegedVpc.EffectiveRoutingProfile = &cdbm.VpcEffectiveRoutingProfile{Internal: true, AccessTier: 5}
@@ -3558,6 +3684,29 @@ func TestGetVPCHandler_Handle(t *testing.T) {
 			},
 			wantErr:                       false,
 			expectEffectiveRoutingProfile: true,
+		},
+		{
+			name:   "view permission reveals effective routing on the caller's VPC",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqVPC:   viewerVpc,
+				reqVPCID: viewerVpc.ID.String(),
+				reqOrg:   viewerTenant.Org,
+				reqUser:  viewer,
+				respCode: http.StatusOK,
+			},
+			expectEffectiveRoutingProfile: true,
+		},
+		{
+			name:   "view permission does not reveal another tenant's VPC on the same site",
+			fields: fields{dbSession: dbSession, tc: tc, cfg: cfg},
+			args: args{
+				reqVPC:   vpc,
+				reqVPCID: vpc.ID.String(),
+				reqOrg:   viewerTenant.Org,
+				reqUser:  viewer,
+				respCode: http.StatusForbidden,
+			},
 		},
 		// A tenant without effective site privilege receives no resolved profile field.
 		{
@@ -3814,7 +3963,6 @@ func TestGetAllVPCHandler_Handle(t *testing.T) {
 
 	tnu := testVPCBuildUser(t, dbSession, "test-starfleet-id-2", tnOrg, tnOrgRoles)
 	tn := testVPCBuildTenant(t, dbSession, "test-tenant", tnOrg, tnu)
-	_ = common.TestBuildTenantAccountWithTargetedInstanceCreation(t, dbSession, ip, &tn.ID, tnOrg, cdbm.TenantAccountStatusReady, tnu)
 	tnu2 := testVPCBuildUser(t, dbSession, "test-starfleet-id-3", tn2Org, tnOrgRoles)
 	tn2 := testVPCBuildTenant(t, dbSession, "test-tenant-2", tn2Org, tnu2)
 
@@ -3829,6 +3977,14 @@ func TestGetAllVPCHandler_Handle(t *testing.T) {
 
 	al2 := testVPCSiteBuildAllocation(t, dbSession, st2, tn, "test-allocation-2", ipu)
 	assert.NotNil(t, al2)
+
+	// Site 1 disables only viewing. Site 3 inherits the enabled legacy default.
+	common.TestBuildTenantAccountWithCapabilities(t, dbSession, ip, &tn.ID, tnOrg, cdbm.TenantAccountStatusReady, tnu, cdbm.TenantAccountConfig{
+		TargetedInstanceCreation: true,
+		RoutingSiteOverrides: map[uuid.UUID]cdbm.TenantRoutingConfig{
+			st.ID: {ViewEffectiveRoutingProfile: cutil.GetPtr(false)},
+		},
+	})
 
 	// A per-Site false override removes only Site 2 from the account-level privilege.
 	tenantSite2 := testBuildTenantSiteAssociation(t, dbSession, tnOrg, tn.ID, st2.ID, tnu.ID)
@@ -3989,7 +4145,7 @@ func TestGetAllVPCHandler_Handle(t *testing.T) {
 			args: args{
 				org: tnOrg,
 				query: url.Values{
-					"siteId": []string{st.ID.String(), st2.ID.String()},
+					"siteId": []string{st.ID.String(), st3.ID.String()},
 				},
 				user: tnu,
 			},
@@ -4450,10 +4606,11 @@ func TestGetAllVPCHandler_Handle(t *testing.T) {
 			// Bulk responses apply effective privilege independently for each VPC Site.
 			for _, responseVpc := range resp {
 				require.NotNil(t, responseVpc.SiteID)
-				if *responseVpc.SiteID == st2.ID.String() {
-					assert.Nil(t, responseVpc.EffectiveRoutingProfile)
+				if *responseVpc.SiteID == st3.ID.String() {
+					require.NotNil(t, responseVpc.EffectiveRoutingProfile)
+					assert.True(t, responseVpc.EffectiveRoutingProfile.Internal)
 				} else {
-					assert.NotNil(t, responseVpc.EffectiveRoutingProfile)
+					assert.Nil(t, responseVpc.EffectiveRoutingProfile)
 				}
 			}
 

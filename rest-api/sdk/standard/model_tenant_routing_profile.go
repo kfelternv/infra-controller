@@ -26,7 +26,7 @@ var _ MappedNullable = &TenantRoutingProfile{}
 type TenantRoutingProfile struct {
 	// Routing profile applied by Core when a VPC omits routingProfile
 	DefaultRoutingProfile string `json:"defaultRoutingProfile"`
-	// Site-configured routing profiles the Tenant may choose at this Site. Choosing `defaultRoutingProfile` inherits it by omitting `routingProfile`; other returned values can be sent explicitly when creating a VPC.
+	// Includes only the default unless `browseRoutingProfiles` is enabled, in which case it also lists eligible alternatives. Omit `routingProfile` to inherit the default when creating a VPC. Explicit selection requires `createVpcRoutingProfile`.
 	PermittedRoutingProfiles []string `json:"permittedRoutingProfiles"`
 }
 

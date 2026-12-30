@@ -172,7 +172,7 @@ func TestAPITenantAccountSiteCapabilitiesUpdateRequest_Validate(t *testing.T) {
 			expectErr: true,
 		},
 		{
-			desc: "rejects omitted targetedInstanceCreation",
+			desc: "rejects entry without capabilities",
 			caps: APITenantAccountSiteCapabilitiesUpdateRequest{
 				{},
 			},
@@ -279,6 +279,82 @@ func TestAPITenantAccountSiteCapabilitiesUpdateRequest_Validate(t *testing.T) {
 			assert.Equal(t, tc.expectErr, err != nil)
 		})
 	}
+
+	for _, field := range []string{
+		"viewEffectiveRoutingProfile", "createVpcRoutingProfile", "updateVpcRoutingProfile",
+		"browseRoutingProfiles", "updateTenantRoutingProfile",
+	} {
+		t.Run(field, func(t *testing.T) {
+			var request APITenantAccountSiteCapabilitiesUpdateRequest
+			body := `[{"siteIds":[],"` + field + `":false},{"siteIds":["` + siteID + `"],"` + field + `":true}]`
+			require.NoError(t, json.Unmarshal([]byte(body), &request))
+			require.NoError(t, request.Validate())
+
+			request[0] = APITenantAccountSiteCapabilityUpdate{TargetedInstanceCreation: cutil.GetPtr(true)}
+			require.ErrorContains(t, request.Validate(), validationErrorCapabilityMissingDefault+": "+field)
+		})
+	}
+}
+
+func TestAPITenantAccountSiteCapabilityUpdate_ToTenantAccountConfig(t *testing.T) {
+	first, second := uuid.New(), uuid.New()
+	on, off := cutil.GetPtr(true), cutil.GetPtr(false)
+	current := cdbm.TenantAccountConfig{
+		TargetedInstanceCreation: true,
+		TenantRoutingConfig:      cdbm.TenantRoutingConfig{UpdateVpcRoutingProfile: on, ViewEffectiveRoutingProfile: on},
+		RoutingSiteOverrides: map[uuid.UUID]cdbm.TenantRoutingConfig{
+			first:  {ViewEffectiveRoutingProfile: off, BrowseRoutingProfiles: off},
+			second: {ViewEffectiveRoutingProfile: off},
+		},
+	}
+	for _, tc := range []struct {
+		name      string
+		defaults  APITenantAccountSiteCapabilityUpdate
+		sites     map[uuid.UUID]APITenantAccountSiteCapabilityUpdate
+		wantView  bool
+		wantSites map[uuid.UUID]cdbm.TenantRoutingConfig
+	}{
+		{
+			name:      "omitted permissions preserve account and Site settings",
+			defaults:  APITenantAccountSiteCapabilityUpdate{CrossTenantInterfaceCreation: on},
+			wantView:  true,
+			wantSites: current.RoutingSiteOverrides,
+		},
+		{
+			name:     "replace only view and retain a different explicit denial",
+			defaults: APITenantAccountSiteCapabilityUpdate{ViewEffectiveRoutingProfile: off},
+			sites:    map[uuid.UUID]APITenantAccountSiteCapabilityUpdate{second: {ViewEffectiveRoutingProfile: on}},
+			wantSites: map[uuid.UUID]cdbm.TenantRoutingConfig{
+				first:  {BrowseRoutingProfiles: off},
+				second: {ViewEffectiveRoutingProfile: on},
+			},
+		},
+		{
+			name:      "defaults with no Site entries replace the last stored overrides",
+			defaults:  APITenantAccountSiteCapabilityUpdate{ViewEffectiveRoutingProfile: off, BrowseRoutingProfiles: off},
+			wantSites: map[uuid.UUID]cdbm.TenantRoutingConfig{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, err := json.Marshal(current)
+			require.NoError(t, err)
+			next := tc.defaults.ToTenantAccountConfig(current, tc.sites)
+			after, err := json.Marshal(current)
+			require.NoError(t, err)
+			require.JSONEq(t, string(before), string(after), "the locked account snapshot must remain unchanged")
+
+			encoded, err := json.Marshal(next)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), `"routingSiteOverrides":`)
+			var restored cdbm.TenantAccountConfig
+			require.NoError(t, json.Unmarshal(encoded, &restored))
+			assert.True(t, restored.TargetedInstanceCreation)
+			assert.Equal(t, tc.defaults.CrossTenantInterfaceCreation != nil, restored.CrossTenantInterfaceCreation)
+			assert.Equal(t, cutil.GetPtr(tc.wantView), restored.ViewEffectiveRoutingProfile)
+			assert.Equal(t, on, restored.UpdateVpcRoutingProfile)
+			assert.Equal(t, tc.wantSites, restored.RoutingSiteOverrides)
+		})
+	}
 }
 
 func TestAPITenantAccountNew(t *testing.T) {
@@ -371,6 +447,13 @@ func TestAPITenantAccountNew(t *testing.T) {
 		Updated:                   cdb.GetCurTime(),
 	}
 
+	dbObjWithRouting := *dbObjWithSiteCapabilities
+	dbObjWithRouting.Config.RoutingSiteOverrides = map[uuid.UUID]cdbm.TenantRoutingConfig{
+		siteEnabledB:      {ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+		siteEnabledA:      {ViewEffectiveRoutingProfile: cutil.GetPtr(true)},
+		siteDisabledA:     {BrowseRoutingProfiles: cutil.GetPtr(true)},
+		siteOtherProvider: {UpdateTenantRoutingProfile: cutil.GetPtr(true)},
+	}
 	accountDefaultFalseTenantSites := []cdbm.TenantSite{
 		{
 			SiteID: siteEnabledB,
@@ -521,9 +604,38 @@ func TestAPITenantAccountNew(t *testing.T) {
 						TargetedInstanceCreation: false,
 					},
 					{
-						SiteIDs:                  []string{siteEnabledA.String(), siteEnabledB.String()},
-						TargetedInstanceCreation: true,
+						SiteIDs:                     []string{siteEnabledA.String(), siteEnabledB.String()},
+						TargetedInstanceCreation:    true,
+						ViewEffectiveRoutingProfile: true,
+						CreateVpcRoutingProfile:     true,
+						UpdateVpcRoutingProfile:     true,
+						BrowseRoutingProfiles:       true,
+						UpdateTenantRoutingProfile:  true,
 					},
+				},
+			},
+		},
+		{
+			desc:  "group routing permissions with and without TenantSite rows and exclude other providers",
+			dbObj: &dbObjWithRouting,
+			sdObj: dbsds,
+			tenantSites: []cdbm.TenantSite{
+				{SiteID: siteEnabledA, Site: &cdbm.Site{InfrastructureProviderID: providerID}},
+				{SiteID: siteOtherProvider, Site: &cdbm.Site{InfrastructureProviderID: otherProviderID}},
+			},
+			apiObj: &APITenantAccount{
+				ID:                        dbObjWithSiteCapabilities.ID.String(),
+				InfrastructureProviderID:  providerID.String(),
+				InfrastructureProviderOrg: dbObjWithSiteCapabilities.InfrastructureProviderOrg,
+				TenantID:                  cutil.GetPtr(tenantID.String()),
+				TenantOrg:                 dbObjWithSiteCapabilities.TenantOrg,
+				AllocationCount:           2,
+				Status:                    dbObjWithSiteCapabilities.Status,
+				StatusHistory:             msh,
+				SiteCapabilities: []APITenantAccountSiteCapability{
+					{SiteIDs: []string{}},
+					{SiteIDs: []string{siteDisabledA.String()}, BrowseRoutingProfiles: true},
+					{SiteIDs: []string{siteEnabledA.String(), siteEnabledB.String()}, ViewEffectiveRoutingProfile: true},
 				},
 			},
 		},
@@ -546,8 +658,13 @@ func TestAPITenantAccountNew(t *testing.T) {
 				Updated:                   dbObjWithDisabledOverrides.Updated,
 				SiteCapabilities: []APITenantAccountSiteCapability{
 					{
-						SiteIDs:                  []string{},
-						TargetedInstanceCreation: true,
+						SiteIDs:                     []string{},
+						TargetedInstanceCreation:    true,
+						ViewEffectiveRoutingProfile: true,
+						CreateVpcRoutingProfile:     true,
+						UpdateVpcRoutingProfile:     true,
+						BrowseRoutingProfiles:       true,
+						UpdateTenantRoutingProfile:  true,
 					},
 					{
 						SiteIDs:                  []string{siteDisabledA.String(), siteDisabledB.String()},

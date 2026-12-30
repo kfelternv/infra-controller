@@ -51,7 +51,7 @@ type VPC struct {
 	PowerResourceGroup NullableString `json:"powerResourceGroup,omitempty"`
 	// Routing-profile properties set directly on the VPC. Unset properties inherit from the named routing profile.
 	RoutingProfileOverrides NullableVpcRoutingProfileOverrides `json:"routingProfileOverrides,omitempty"`
-	// Fully resolved routing profile last reported by Core for the VPC. This property is included only when the requesting Tenant has effective TargetedInstanceCreation permission for the VPC's Site.
+	// Last reported routing settings with VPC overrides applied. Returned only when available and `viewEffectiveRoutingProfile` is enabled for the Tenant at the VPC's Site. Permission to set routing overrides does not grant this read.
 	EffectiveRoutingProfile *VpcEffectiveRoutingProfile `json:"effectiveRoutingProfile,omitempty"`
 	// Explicitly requested VNI for the VPC if one was requested at creation time
 	RequestedVni NullableInt32 `json:"requestedVni"`

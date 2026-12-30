@@ -380,3 +380,34 @@ func TestOneOfVariants_UnmarshalJSON(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestTenantAccountSiteCapability_UnmarshalJSON(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+		present bool
+		allowed bool
+	}{
+		{"older server", `{"siteIds":[],"targetedInstanceCreation":true}`, false, false},
+		{"explicit denial", `{"siteIds":[],"targetedInstanceCreation":true,"viewEffectiveRoutingProfile":false}`, true, false},
+		{"independent grant", `{"siteIds":[],"targetedInstanceCreation":false,"viewEffectiveRoutingProfile":true}`, true, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got TenantAccountSiteCapability
+			require.NoError(t, json.Unmarshal([]byte(tt.payload), &got))
+			assert.Equal(t, tt.present, got.HasViewEffectiveRoutingProfile())
+			assert.Equal(t, tt.allowed, got.GetViewEffectiveRoutingProfile())
+		})
+	}
+}
+
+func TestTenantAccountSiteCapabilityUpdate_MarshalJSON(t *testing.T) {
+	t.Run("only supplied settings are replaced", func(t *testing.T) {
+		var patch TenantAccountSiteCapabilityUpdate
+		patch.SetViewEffectiveRoutingProfile(false)
+		patch.SetUpdateVpcRoutingProfile(true)
+		data, err := json.Marshal(patch)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"viewEffectiveRoutingProfile":false,"updateVpcRoutingProfile":true}`, string(data))
+	})
+}

@@ -46,7 +46,7 @@ func NewGetTenantRoutingProfileHandler(dbSession *cdb.Session, scp *sc.ClientPoo
 
 // Handle godoc
 // @Summary Retrieve Tenant routing profiles for a Site
-// @Description Retrieve the Tenant's default VPC routing profile and the profiles it may select at one Site.
+// @Description Retrieve the Tenant's default VPC routing profile and visible alternatives at one Site.
 // @Tags tenant
 // @Produce json
 // @Security ApiKeyAuth
@@ -89,7 +89,16 @@ func (gtrph GetTenantRoutingProfileHandler) Handle(c echo.Context) error {
 		}
 		provider = nil
 	}
-	if provider == nil {
+	routingPermissions, err := cdbm.GetTenantRoutingPermissions(ctx, nil, gtrph.dbSession, tenant, site.ID)
+	if err != nil {
+		logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
+		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to verify privileges for Site", nil)
+	}
+
+	// A Tenant allowed to browse profiles or change its own default needs
+	// to retrieve that default even before it has an Allocation. This does
+	// not grant Site access to any other operation.
+	if provider == nil && !routingPermissions.BrowseRoutingProfiles && !routingPermissions.UpdateTenantRoutingProfile {
 		hasSiteAccess, err := common.TenantHasSiteAccess(ctx, nil, gtrph.dbSession, tenant, site.ID)
 		if err != nil {
 			logger.Error().Err(err).Msg("error checking Tenant access to Site")
@@ -111,19 +120,13 @@ func (gtrph GetTenantRoutingProfileHandler) Handle(c echo.Context) error {
 		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to retrieve client for Site", nil)
 	}
 
-	allowAlternatives, err := common.TenantHasTargetedInstanceCreation(ctx, nil, gtrph.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &site.ID})
-	if err != nil {
-		logger.Error().Err(err).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
-		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to verify privileges for Site", nil)
-	}
-
 	current, apiErr := findRoutingProfileTenant(ctx, stc, tenant.Org)
 	if apiErr != nil {
 		logAPIError(logger, apiErr, "failed to retrieve Tenant routing profile")
 		return cutil.NewAPIErrorResponse(c, apiErr.Code, apiErr.Message, nil)
 	}
 	var response model.APITenantRoutingProfile
-	response.FromProto(current, allowAlternatives)
+	response.FromProto(current, routingPermissions.BrowseRoutingProfiles)
 	return c.JSON(http.StatusOK, response)
 }
 
@@ -143,7 +146,7 @@ func NewUpdateTenantRoutingProfileHandler(dbSession *cdb.Session, scp *sc.Client
 
 // Handle godoc
 // @Summary Update Tenant default routing profile
-// @Description Providers may update their Tenants; privileged Tenants may update their own default at a Site.
+// @Description Providers may update their Tenants. Tenants with permission may update their own default at a Site.
 // @Tags tenant
 // @Accept json
 // @Produce json
@@ -195,15 +198,13 @@ func (utrph UpdateTenantRoutingProfileHandler) Handle(c echo.Context) error {
 		}
 		provider = nil
 	}
-	privileged, err := common.TenantHasTargetedInstanceCreation(ctx, nil, utrph.dbSession, tenant, &common.TenantPrivilegeScope{
-		SiteID: &site.ID,
-	})
+	routingPermissions, err := cdbm.GetTenantRoutingPermissions(ctx, nil, utrph.dbSession, tenant, site.ID)
 	if err != nil {
-		logger.Error().Err(err).Msg("failed to resolve Tenant privilege for Site")
+		logger.Error().Err(err).Msg("error resolving Tenant routing permissions for Site")
 		return cutil.NewAPIErrorResponse(c, http.StatusInternalServerError, "Failed to resolve Tenant capability, DB error", nil)
 	}
-	if provider == nil && !privileged {
-		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "Tenant does not have Targeted Instance Creation capability enabled for Site", nil)
+	if provider == nil && !routingPermissions.UpdateTenantRoutingProfile {
+		return cutil.NewAPIErrorResponse(c, http.StatusForbidden, "Tenant does not have permission to update its default routing profile at this Site", nil)
 	}
 	if site.Status != cdbm.SiteStatusRegistered || site.Config == nil || !site.Config.NativeNetworking {
 		return cutil.NewAPIErrorResponse(c, http.StatusBadRequest, "Site must be Registered with native networking enabled", nil)
@@ -238,9 +239,9 @@ func (utrph UpdateTenantRoutingProfileHandler) Handle(c echo.Context) error {
 		return routingMutationError(c, logger, cutil.NewAPIError(http.StatusInternalServerError, "Site returned incomplete or mismatched Tenant routing profile", nil), tenantRoutingUpdateFailed, tenantRoutingUpdateRetryAdvice)
 	}
 
-	// An unprivileged Tenant's response lists only its default, which the update already confirmed.
+	// Without browsing permission, the update already confirmed the only profile we return.
 	refreshed := &corev1.FindTenantResponse{Tenant: updated.GetTenant()}
-	if privileged {
+	if routingPermissions.BrowseRoutingProfiles {
 		refreshed, apiErr = findRoutingProfileTenant(ctx, stc, tenant.Org)
 		if apiErr != nil {
 			logAPIError(logger, apiErr, "failed to retrieve Tenant routing profile after update")
@@ -248,7 +249,7 @@ func (utrph UpdateTenantRoutingProfileHandler) Handle(c echo.Context) error {
 		}
 	}
 	var response model.APITenantRoutingProfile
-	response.FromProto(refreshed, privileged)
+	response.FromProto(refreshed, routingPermissions.BrowseRoutingProfiles)
 	return c.JSON(http.StatusOK, response)
 }
 
@@ -895,15 +896,14 @@ func (srph siteRoutingProfileHandler) authorizeProfileDefinition(ctx context.Con
 		return nil, 0, false, cutil.NewAPIError(http.StatusForbidden, "Site does not belong to org's Provider", nil)
 	}
 
-	// handle validation for privileged tenant case
 	if !providerOwnsSite {
-		hasAccess, accessErr := common.TenantHasTargetedInstanceCreation(ctx, nil, srph.dbSession, tenant, &common.TenantPrivilegeScope{SiteID: &site.ID})
+		routingPermissions, accessErr := cdbm.GetTenantRoutingPermissions(ctx, nil, srph.dbSession, tenant, site.ID)
 		if accessErr != nil {
-			logger.Error().Err(accessErr).Msg("error resolving TargetedInstanceCreation for Tenant/Site")
+			logger.Error().Err(accessErr).Msg("error resolving Tenant routing permissions for Site")
 			return nil, 0, false, cutil.NewAPIError(http.StatusInternalServerError, "Failed to resolve Tenant capability for Site due to DB error", nil)
 		}
-		if !hasAccess {
-			return nil, 0, false, cutil.NewAPIError(http.StatusForbidden, "Tenant does not have Targeted Instance Creation capability enabled for Site", nil)
+		if !routingPermissions.BrowseRoutingProfiles {
+			return nil, 0, false, cutil.NewAPIError(http.StatusForbidden, "Tenant does not have permission to browse routing profiles at this Site", nil)
 		}
 	}
 

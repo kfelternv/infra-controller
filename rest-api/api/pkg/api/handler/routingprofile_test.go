@@ -93,6 +93,25 @@ func TestUpdateTenantRoutingProfileHandler_Handle(t *testing.T) {
 			calls:         3,
 		},
 		{
+			name:          "tenant changes default without discovering alternatives",
+			currentTenant: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.setPrivilege(t, false)
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{UpdateTenantRoutingProfile: cutil.GetPtr(true)})
+			},
+			status: http.StatusOK,
+			calls:  2,
+		},
+		{
+			name:          "tenant can browse but not change its default by UUID",
+			currentTenant: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.tenantID = f.tenant.ID.String()
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{UpdateTenantRoutingProfile: cutil.GetPtr(false)})
+			},
+			status: http.StatusForbidden,
+		},
+		{
 			name:          "tenant cannot select another organization in the body or query",
 			currentTenant: true,
 			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
@@ -465,7 +484,7 @@ func TestUpdateTenantRoutingProfileHandler_Handle(t *testing.T) {
 				assert.Empty(t, f.calls[1].EncryptedSecrets)
 			}
 			if tc.status == http.StatusOK {
-				if tc.currentTenant {
+				if tc.calls == 3 {
 					assert.JSONEq(t, `{"defaultRoutingProfile":"internal","permittedRoutingProfiles":["internal","EDGE"]}`, rec.Body.String())
 				} else {
 					assert.JSONEq(t, fmt.Sprintf(`{"defaultRoutingProfile":%q,"permittedRoutingProfiles":[%q]}`, f.profile, f.profile), rec.Body.String())
@@ -498,6 +517,23 @@ func TestGetTenantRoutingProfileHandler_Handle(t *testing.T) {
 		{name: "tenant with an allocation reads its own default without alternatives", tenantAdmin: true, current: true,
 			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
 				common.TestBuildAllocation(t, f.db, f.site, f.tenant, "test allocation", f.user)
+			}, status: http.StatusOK, calls: 1, wantProfiles: `["external"]`},
+		{name: "tenant browsing permission reveals eligible alternatives without targeted creation", tenantAdmin: true, current: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{BrowseRoutingProfiles: cutil.GetPtr(true)})
+			}, status: http.StatusOK, calls: 1, wantProfiles: `["external","internal"]`},
+		{name: "tenant with only default update permission can check its own default by ID", tenantAdmin: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{UpdateTenantRoutingProfile: cutil.GetPtr(true)})
+			}, status: http.StatusOK, calls: 1, wantProfiles: `["external"]`},
+		{name: "VPC visibility alone does not confer Tenant default access", tenantAdmin: true, current: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{ViewEffectiveRoutingProfile: cutil.GetPtr(true)})
+			}, status: http.StatusForbidden},
+		{name: "tenant with targeting but no browsing permission reads only its default", tenantAdmin: true,
+			prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
+				f.setPrivilege(t, true)
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{BrowseRoutingProfiles: cutil.GetPtr(false)})
 			}, status: http.StatusOK, calls: 1, wantProfiles: `["external"]`},
 		{name: "missing user", prepare: func(t *testing.T, f *tenantRoutingProfileFixture) {
 			f.user = nil
@@ -697,13 +733,27 @@ func (f *tenantRoutingProfileFixture) expectProxy(t *testing.T, method string, r
 
 func (f *tenantRoutingProfileFixture) setPrivilege(t *testing.T, enabled bool) {
 	t.Helper()
-	_, err := cdbm.NewTenantAccountDAO(f.db).Update(context.Background(), nil, cdbm.TenantAccountUpdateInput{
+	f.account.Config.TargetedInstanceCreation = enabled
+	f.saveAccountConfig(t)
+}
+
+func (f *tenantRoutingProfileFixture) setRoutingOverride(t *testing.T, config cdbm.TenantRoutingConfig) {
+	t.Helper()
+	if f.account.Config.RoutingSiteOverrides == nil {
+		f.account.Config.RoutingSiteOverrides = make(map[uuid.UUID]cdbm.TenantRoutingConfig)
+	}
+	f.account.Config.RoutingSiteOverrides[f.site.ID] = config
+	f.saveAccountConfig(t)
+}
+
+func (f *tenantRoutingProfileFixture) saveAccountConfig(t *testing.T) {
+	t.Helper()
+	account, err := cdbm.NewTenantAccountDAO(f.db).Update(context.Background(), nil, cdbm.TenantAccountUpdateInput{
 		TenantAccountID: f.account.ID,
-		Config: &cdbm.TenantAccountConfig{
-			TargetedInstanceCreation: enabled,
-		},
+		Config:          &f.account.Config,
 	})
 	require.NoError(t, err)
+	f.account = account
 }
 
 func (f *tenantRoutingProfileFixture) addProviderRole(t *testing.T) *cdbm.InfrastructureProvider {
@@ -1379,6 +1429,16 @@ func TestGetAllSiteRoutingProfileDefinitionHandler_Handle(t *testing.T) {
 			},
 		},
 		{
+			name:   "tenant browsing grant permits only eligible definitions without targeted creation",
+			tenant: true,
+			status: http.StatusOK,
+			calls:  4,
+			prepare: func(t *testing.T, f *profileQueryFixture) {
+				f.setPrivilege(t, false)
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{BrowseRoutingProfiles: cutil.GetPtr(true)})
+			},
+		},
+		{
 			name:   "unprivileged tenant denied list",
 			tenant: true,
 			status: http.StatusForbidden,
@@ -1392,7 +1452,7 @@ func TestGetAllSiteRoutingProfileDefinitionHandler_Handle(t *testing.T) {
 			tenant:  true,
 			status:  http.StatusForbidden,
 			calls:   0,
-			message: "Tenant does not have Targeted Instance Creation capability enabled for Site",
+			message: "Tenant does not have permission to browse routing profiles at this Site",
 			prepare: func(t *testing.T, f *profileQueryFixture) {
 				f.setPrivilege(t, false)
 				_, err := f.db.DB.NewUpdate().Model(f.site).Set("status = ?", cdbm.SiteStatusPending).WherePK().Exec(context.Background())
@@ -1852,6 +1912,15 @@ func TestGetSiteRoutingProfileDefinitionHandler_Handle(t *testing.T) {
 			calls:  1,
 			prepare: func(t *testing.T, f *profileQueryFixture) {
 				f.user = common.TestBuildUser(t, f.db, uuid.NewString(), f.org, []string{authz.ProviderViewerRole})
+			},
+		},
+		{
+			name:   "dual-role tenant without browsing permission cannot retrieve a named definition at another provider",
+			tenant: true,
+			status: http.StatusForbidden,
+			prepare: func(t *testing.T, f *profileQueryFixture) {
+				f.addProviderRole(t)
+				f.setRoutingOverride(t, cdbm.TenantRoutingConfig{BrowseRoutingProfiles: cutil.GetPtr(false)})
 			},
 		},
 		{

@@ -776,7 +776,7 @@ GetAllSiteRoutingProfileDefinition List named VPC routing profiles
 Retrieve all configured routing profiles at the Site specified by `siteId` that the caller is eligible to view.
 
 Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site.
-Tenants must have effective TargetedInstanceCreation at that Site and a Tenant Account with the Infrastructure Provider owning the selected Site. Tenant users must have authorization role with TENANT_ADMIN suffix.
+Tenants require `TENANT_ADMIN`, a Ready Tenant Account with the Site's Provider and `browseRoutingProfiles` at that Site.
 
 Tenant access is bounded by the access tier of their own default routing profile on the selected Site. An unset access tier is treated as zero for authorization.
 
@@ -1186,8 +1186,8 @@ GetSiteRoutingProfileDefinition Retrieve a named VPC routing profile
 
 Retrieve a full configured routing profile by name. URL-encode reserved characters in `profileName` when building the request path.
 
-Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site. Tenants must have effective TargetedInstanceCreation at that Site and a Tenant Account with the Infrastructure Provider
-owning the selected Site. Tenant users must have authorization role with `TENANT_ADMIN` suffix.
+Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site.
+Tenants require `TENANT_ADMIN`, a Ready Tenant Account with the Site's Provider and `browseRoutingProfiles` at that Site.
 
 Tenant access is bounded by the access tier of the Tenant's default routing profile on the selected Site. A Tenant cannot retrieve a profile whose access tier is numerically lower than that of its default profile. An unset access tier is treated as zero for authorization.
 

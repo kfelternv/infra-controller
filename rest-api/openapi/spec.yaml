@@ -122,7 +122,9 @@ tags:
     description: |-
       Tenant Account connects a Tenant with an Infrastructure Provider. It represents/contains any information pertaining to their relationship.
 
-      Provider Admins configure `targetedInstanceCreation` and `crossTenantInterfaceCreation` for a Tenant using the `siteCapabilities` attribute. An entry with empty or omitted `siteIds` configures Tenant Account defaults; entries with `siteIds` configure Tenant Site overrides. Each capability is replaced independently.
+      Provider Admins configure targeted Instance creation, cross-Tenant Interfaces and routing permissions independently through `siteCapabilities`. An entry with empty or omitted `siteIds` sets Tenant Account defaults. Other entries override them for the listed Sites.
+
+      Each routing permission uses its Site override, then its Tenant Account default. When neither is set, it follows the effective `targetedInstanceCreation` value at that Site. A Tenant needs a Ready account with the Site's Provider. Routing permissions do not grant targeted Instance creation or bypass ownership or access tier checks.
 
       Deprecation history:
 
@@ -573,9 +575,9 @@ paths:
       summary: Retrieve VPC routing profiles for current Tenant
       operationId: get-current-tenant-routing-profile
       description: |-
-        Retrieve the current Tenant's default VPC routing profile and the profiles it may explicitly select at the specified Site.
+        Retrieve the current Tenant's default VPC routing profile at the specified Site.
 
-        User must have authorization role with `TENANT_ADMIN` suffix. Alternative profiles are returned only when TargetedInstanceCreation is effective for this Tenant at the Site.
+        Requires `TENANT_ADMIN` and either ordinary Site access or permission to browse profiles or update the Tenant default at that Site. The response lists alternatives only when `browseRoutingProfiles` is enabled for the Tenant at the Site.
       tags:
         - Tenant
       parameters:
@@ -611,13 +613,13 @@ paths:
       tags:
         - Tenant
       description: |-
-        Change the current Tenant's default VPC routing profile at one Site. Requires `TENANT_ADMIN` authorization and effective TargetedInstanceCreation for this Tenant at the requested Site.
+        Change the current Tenant's default VPC routing profile at one Site. Requires `TENANT_ADMIN` and `updateTenantRoutingProfile` for this Tenant at the requested Site.
 
         A Tenant can select only a profile whose access tier is numerically greater than or equal to that of its current default routing profile; otherwise, the request fails with 403. Unset tiers count as zero. After a Tenant moves to a numerically higher tier (lower access level), it cannot select broader profiles (those with lower numeric access tiers) for its default or for new VPCs. Only the Provider can restore a broader default.
 
         The Tenant must have no active FNN VPCs when changing the profile.
 
-        If Core accepts the update but the permitted profiles cannot then be retrieved, the request fails with the retrieval error, and its message states that the default was updated.
+        The response lists only the new default unless `browseRoutingProfiles` is enabled for the Tenant at the Site. If retrieving alternatives fails after the change, the error states that the default was updated.
 
       requestBody:
         required: true
@@ -857,8 +859,8 @@ paths:
       operationId: get-tenant-routing-profile
       description: |-
         Retrieve a Tenant's default and permitted VPC routing profiles at a registered Site with native networking enabled.
-        A `TENANT_ADMIN` can read its own Tenant's profile at a Site the Tenant can access. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` can read a Tenant's profile when the Provider owns the Site and the Tenant has a Ready account with that Provider. When a user with `TENANT_ADMIN` and a Provider role reads the org's own Tenant, the Provider rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` rule applies.
-        The result includes alternatives only when the Tenant has effective TargetedInstanceCreation at the Site.
+        A `TENANT_ADMIN` can read its own Tenant's profile with ordinary Site access or permission to browse profiles or update the Tenant default at that Site. A `PROVIDER_ADMIN` or `PROVIDER_VIEWER` can read a Tenant's profile when the Provider owns the Site and the Tenant has a Ready account with that Provider. When a user with `TENANT_ADMIN` and a Provider role reads the org's own Tenant, the Provider rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` rule applies.
+        The result includes alternatives only when `browseRoutingProfiles` is enabled for the Tenant at the Site.
       tags:
         - Tenant
       parameters:
@@ -898,7 +900,7 @@ paths:
 
         The Tenant must have no active FNN VPCs when changing the profile.
 
-        If the Tenant has effective TargetedInstanceCreation at the Site, the response lists its permitted profiles, which are retrieved after the update. If Core accepts the update but they cannot be retrieved, the request fails with the retrieval error, and its message states that the default was updated. Otherwise, the response lists only the new default.
+        The response lists only the new default unless `browseRoutingProfiles` is enabled for the Tenant at the Site. If retrieving alternatives fails after the change, the error states that the default was updated.
 
         A `TENANT_ADMIN` can update its own Tenant by UUID under the same privilege and profile restrictions as [the current Tenant endpoint](#tag/Tenant/operation/update-current-tenant-routing-profile).
         A `PROVIDER_ADMIN` can update a Tenant with a Ready account linked to the Provider that owns the Site. When a user with both `TENANT_ADMIN` and `PROVIDER_ADMIN` updates the org's own Tenant, the `PROVIDER_ADMIN` rule applies if the Provider owns the Site and has a Ready account with that Tenant; otherwise, the `TENANT_ADMIN` restrictions apply. The Site must be Registered with native networking enabled.
@@ -1098,6 +1100,13 @@ paths:
                     - siteIds: []
                       targetedInstanceCreation: true
                       crossTenantInterfaceCreation: true
+              view-routing-at-one-site:
+                value:
+                  siteCapabilities:
+                    - siteIds: []
+                      viewEffectiveRoutingProfile: false
+                    - siteIds: [3fa85f64-5717-4562-b3fc-2c963f66afa6]
+                      viewEffectiveRoutingProfile: true
         description: Tenant invite acceptance or Provider Admin site capability update.
     delete:
       summary: Delete Tenant Account
@@ -4849,7 +4858,7 @@ paths:
         Retrieve all configured routing profiles at the Site specified by `siteId` that the caller is eligible to view.
 
         Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site.
-        Tenants must have effective TargetedInstanceCreation at that Site and a Tenant Account with the Infrastructure Provider owning the selected Site. Tenant users must have authorization role with TENANT_ADMIN suffix.
+        Tenants require `TENANT_ADMIN`, a Ready Tenant Account with the Site's Provider and `browseRoutingProfiles` at that Site.
 
         Tenant access is bounded by the access tier of their own default routing profile on the selected Site. An unset access tier is treated as zero for authorization.
       parameters:
@@ -4951,8 +4960,8 @@ paths:
       description: |-
         Retrieve a full configured routing profile by name. URL-encode reserved characters in `profileName` when building the request path.
 
-        Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site. Tenants must have effective TargetedInstanceCreation at that Site and a Tenant Account with the Infrastructure Provider
-        owning the selected Site. Tenant users must have authorization role with `TENANT_ADMIN` suffix.
+        Org must have an Infrastructure Provider or Tenant entity. Providers require `PROVIDER_ADMIN` or `PROVIDER_VIEWER` authorization and must own the selected Site.
+        Tenants require `TENANT_ADMIN`, a Ready Tenant Account with the Site's Provider and `browseRoutingProfiles` at that Site.
 
         Tenant access is bounded by the access tier of the Tenant's default routing profile on the selected Site. A Tenant cannot retrieve a profile whose access tier is numerically lower than that of its default profile. An unset access tier is treated as zero for authorization.
       parameters:
@@ -26017,7 +26026,7 @@ components:
           example: internal
         permittedRoutingProfiles:
           type: array
-          description: Site-configured routing profiles the Tenant may choose at this Site. Choosing `defaultRoutingProfile` inherits it by omitting `routingProfile`; other returned values can be sent explicitly when creating a VPC.
+          description: Includes only the default unless `browseRoutingProfiles` is enabled, in which case it also lists eligible alternatives. Omit `routingProfile` to inherit the default when creating a VPC. Explicit selection requires `createVpcRoutingProfile`.
           items:
             type: string
           example:
@@ -26315,9 +26324,9 @@ components:
         siteCapabilities:
           type: array
           description: |-
-            Provider-scoped `targetedInstanceCreation` and `crossTenantInterfaceCreation` settings for this Tenant Account. `targetedInstanceCreation` replaces the deprecated tenant-level `capabilities.targetedInstanceCreation` attribute.
+            Provider-scoped capabilities for this Tenant Account. `targetedInstanceCreation` replaces the deprecated tenant-level `capabilities.targetedInstanceCreation` attribute.
 
-            The response always begins with one account-default entry whose `siteIds` is empty. Each following entry contains sorted Site IDs whose effective value differs from the account default. A non-null Tenant Site override takes precedence over the account default; a missing override inherits that default.
+            The response always begins with one account-default entry whose `siteIds` is empty. Each following entry groups sorted Site IDs with the same effective permissions that differ from the defaults. Site overrides take precedence over account defaults. Each routing permission with neither an override nor an explicit default follows `targetedInstanceCreation` at that Site.
           minItems: 1
           items:
             $ref: '#/components/schemas/TenantAccountSiteCapability'
@@ -26341,6 +26350,21 @@ components:
         crossTenantInterfaceCreation:
           type: boolean
           description: Whether cross-Tenant Interface creation is enabled for the Tenant Account default or listed Sites. When true, non-primary Instance Interfaces may select another Tenant's VPC or VPC Prefix on that Site.
+        viewEffectiveRoutingProfile:
+          type: boolean
+          description: Whether the Tenant may view the resolved routing settings on its VPCs when available, including in create and update responses.
+        createVpcRoutingProfile:
+          type: boolean
+          description: Whether the Tenant may select a named profile or supply routing overrides when creating an FNN VPC.
+        updateVpcRoutingProfile:
+          type: boolean
+          description: Whether the Tenant may replace or clear routing overrides on an existing FNN VPC.
+        browseRoutingProfiles:
+          type: boolean
+          description: Whether the Tenant may list eligible alternative profiles and read their Site definitions within its access tier.
+        updateTenantRoutingProfile:
+          type: boolean
+          description: Whether the Tenant may change its own default routing profile within its access tier.
     TenantAccountSiteCapabilityUpdate:
       title: TenantAccountSiteCapabilityUpdate
       type: object
@@ -26348,6 +26372,8 @@ components:
         Partial capability replacement entry.
 
         An omitted or empty `siteIds` identifies the single required account-default entry. Every entry must provide at least one recognized capability. A Site entry may specify only capabilities present in the account-default entry.
+
+        For each routing permission, `false` disables it explicitly and `null` acts like omission. Supplying its account default replaces all Site overrides for that permission. Omit its account default to preserve the existing configuration. Viewing resolved settings, selecting a profile at creation, updating overrides, browsing profiles and changing the Tenant default are independent.
       properties:
         siteIds:
           type: array
@@ -26361,6 +26387,21 @@ components:
         crossTenantInterfaceCreation:
           type: boolean
           description: Replacement value for cross-Tenant Interface creation.
+        viewEffectiveRoutingProfile:
+          type: [boolean, 'null']
+          description: Set whether the Tenant may view the resolved routing settings on its VPCs when available, including in create and update responses.
+        createVpcRoutingProfile:
+          type: [boolean, 'null']
+          description: Set whether the Tenant may select a named profile or supply routing overrides when creating an FNN VPC.
+        updateVpcRoutingProfile:
+          type: [boolean, 'null']
+          description: Set whether the Tenant may replace or clear routing overrides on an existing FNN VPC.
+        browseRoutingProfiles:
+          type: [boolean, 'null']
+          description: Set whether the Tenant may list eligible alternative profiles and read their Site definitions within its access tier.
+        updateTenantRoutingProfile:
+          type: [boolean, 'null']
+          description: Set whether the Tenant may change its own default routing profile within its access tier.
     TenantAccountStatus:
       title: TenantAccountStatus
       type: string
@@ -27507,7 +27548,7 @@ components:
         effectiveRoutingProfile:
           $ref: '#/components/schemas/VpcEffectiveRoutingProfile'
           readOnly: true
-          description: Fully resolved routing profile last reported by Core for the VPC. This property is included only when the requesting Tenant has effective TargetedInstanceCreation permission for the VPC's Site.
+          description: Last reported routing settings with VPC overrides applied. Returned only when available and `viewEffectiveRoutingProfile` is enabled for the Tenant at the VPC's Site. Permission to set routing overrides does not grant this read.
         requestedVni:
           type:
             - integer
@@ -27759,12 +27800,12 @@ components:
             - 'null'
           minLength: 3
           maxLength: 64
-          description: Specify a Site-configured routing profile returned by GET `/tenant/current/routing-profile` for the VPC. Only supported when `networkVirtualizationType` is set to `FNN`, or when `networkVirtualizationType` is omitted and Site has Native Networking enabled. Requires Tenant to have elevated privilege.
+          description: Select an eligible Site profile for the VPC. Requires `createVpcRoutingProfile` at the Site and `networkVirtualizationType` set to `FNN` or omitted at a Site with native networking enabled. Omit the profile to inherit the Tenant default.
         routingProfileOverrides:
           oneOf:
             - $ref: '#/components/schemas/VpcRoutingProfileOverrides'
             - type: 'null'
-          description: Routing-profile properties to overlay on the resolved named profile. Only supported for FNN VPCs and requires `TargetedInstanceCreation` to be effective for the Tenant at the VPC's Site. `routingProfile` may be omitted when the Site and Tenant configuration select a named profile.
+          description: Routing-profile properties to overlay on the resolved named profile. Only supported for FNN VPCs and requires `createVpcRoutingProfile` for the Tenant at the VPC's Site. `routingProfile` may be omitted when the Site and Tenant configuration select a named profile.
         powerResourceGroup:
           type:
             - string
@@ -27832,7 +27873,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/VpcRoutingProfileOverrides'
             - type: 'null'
-          description: Replaces the current inline routing-profile definition when present. Requires `TargetedInstanceCreation` to be effective for the Tenant at the VPC's Site. Omission or `null` preserves the current definition. An empty object restores inheritance for every property; a partial object replaces the previous definition and inherits its omitted properties from the named profile.
+          description: Replaces the current inline routing-profile definition when present. Requires `updateVpcRoutingProfile` for the Tenant at the VPC's Site. Omission or `null` preserves the current definition. An empty object restores inheritance for every property; a partial object replaces the previous definition and inherits its omitted properties from the named profile.
         powerResourceGroup:
           type:
             - string

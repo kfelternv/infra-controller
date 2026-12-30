@@ -1769,6 +1769,48 @@ func GetPrivilegedAccessSiteIDsForTenant(ctx context.Context, tx *cdb.Tx, dbSess
 	return siteIDs.ToSlice(), nil
 }
 
+// GetTenantRoutingViewSites resolves visibility only for Sites on this page.
+// Recheck the Site's current owner even when the account lists an override.
+func GetTenantRoutingViewSites(ctx context.Context, dbSession *cdb.Session, tenantID uuid.UUID, siteIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	if len(siteIDs) == 0 {
+		return nil, nil
+	}
+	page := cdbp.PageInput{Limit: cutil.GetPtr(cdbp.TotalLimit)}
+	accounts, _, err := cdbm.NewTenantAccountDAO(dbSession).GetAll(ctx, nil, cdbm.TenantAccountFilterInput{
+		TenantIDs: []uuid.UUID{tenantID}, Statuses: []string{cdbm.TenantAccountStatusReady},
+	}, page, nil)
+	if err != nil || len(accounts) == 0 {
+		return nil, err
+	}
+	defaults := make(map[uuid.UUID]cdbm.TenantAccountConfig, len(accounts))
+	for _, account := range accounts {
+		defaults[account.InfrastructureProviderID] = account.Config
+	}
+	sites, _, err := cdbm.NewSiteDAO(dbSession).GetAll(ctx, nil, cdbm.SiteFilterInput{SiteIDs: siteIDs}, page, nil)
+	if err != nil {
+		return nil, err
+	}
+	associations, _, err := cdbm.NewTenantSiteDAO(dbSession).GetAll(ctx, nil, cdbm.TenantSiteFilterInput{
+		TenantIDs: []uuid.UUID{tenantID}, SiteIDs: siteIDs,
+	}, page, nil)
+	if err != nil {
+		return nil, err
+	}
+	legacy := make(map[uuid.UUID]*cdbm.TenantSiteConfig, len(associations))
+	for i := range associations {
+		ts := &associations[i]
+		legacy[ts.SiteID] = &ts.Config
+	}
+	allowed := make(map[uuid.UUID]bool, len(sites))
+	for _, site := range sites {
+		config, ok := defaults[site.InfrastructureProviderID]
+		if ok && config.RoutingPermissions(site.ID, legacy[site.ID]).ViewEffectiveRoutingProfile {
+			allowed[site.ID] = true
+		}
+	}
+	return allowed, nil
+}
+
 // IsProviderOrTenant ensures that user is authorized to act as a Provider Admin or/and Tenant Admin for the org.
 // if authorized it returns the tenant otherwise a relevant error.
 //

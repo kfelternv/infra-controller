@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -106,15 +107,89 @@ type APITenantAccountSiteCapability struct {
 	SiteIDs                      []string `json:"siteIds"`
 	TargetedInstanceCreation     bool     `json:"targetedInstanceCreation"`
 	CrossTenantInterfaceCreation bool     `json:"crossTenantInterfaceCreation"`
+	ViewEffectiveRoutingProfile  bool     `json:"viewEffectiveRoutingProfile"`
+	CreateVpcRoutingProfile      bool     `json:"createVpcRoutingProfile"`
+	UpdateVpcRoutingProfile      bool     `json:"updateVpcRoutingProfile"`
+	BrowseRoutingProfiles        bool     `json:"browseRoutingProfiles"`
+	UpdateTenantRoutingProfile   bool     `json:"updateTenantRoutingProfile"`
 }
 
 // APITenantAccountSiteCapabilityUpdate is the replace payload entry for Provider Admin
 // capability updates. Each capability is optional so callers can replace one
-// capability without changing the other.
+// capability without changing the others.
 type APITenantAccountSiteCapabilityUpdate struct {
 	SiteIDs                      []string `json:"siteIds"`
 	TargetedInstanceCreation     *bool    `json:"targetedInstanceCreation"`
 	CrossTenantInterfaceCreation *bool    `json:"crossTenantInterfaceCreation"`
+	ViewEffectiveRoutingProfile  *bool    `json:"viewEffectiveRoutingProfile"`
+	CreateVpcRoutingProfile      *bool    `json:"createVpcRoutingProfile"`
+	UpdateVpcRoutingProfile      *bool    `json:"updateVpcRoutingProfile"`
+	BrowseRoutingProfiles        *bool    `json:"browseRoutingProfiles"`
+	UpdateTenantRoutingProfile   *bool    `json:"updateTenantRoutingProfile"`
+}
+
+// ToTenantAccountConfig applies the validated account defaults and their Site
+// overrides. Site-specific routing settings never create a TenantSite.
+func (c APITenantAccountSiteCapabilityUpdate) ToTenantAccountConfig(current cdbm.TenantAccountConfig, sites map[uuid.UUID]APITenantAccountSiteCapabilityUpdate) cdbm.TenantAccountConfig {
+	next := current
+	if c.TargetedInstanceCreation != nil {
+		next.TargetedInstanceCreation = *c.TargetedInstanceCreation
+	}
+	if c.CrossTenantInterfaceCreation != nil {
+		next.CrossTenantInterfaceCreation = *c.CrossTenantInterfaceCreation
+	}
+	if !c.hasRoutingSettings() {
+		return next
+	}
+
+	next.TenantRoutingConfig = c.overlayRoutingSettings(current.TenantRoutingConfig)
+
+	// Rebuild the replaced settings across both old and new Site IDs. Sending
+	// an empty object is necessary to replace the last stored override.
+	next.RoutingSiteOverrides = make(map[uuid.UUID]cdbm.TenantRoutingConfig)
+	for id, previous := range current.RoutingSiteOverrides {
+		// Remove the previous values only for permissions replaced by this request.
+		if c.ViewEffectiveRoutingProfile != nil {
+			previous.ViewEffectiveRoutingProfile = nil
+		}
+		if c.CreateVpcRoutingProfile != nil {
+			previous.CreateVpcRoutingProfile = nil
+		}
+		if c.UpdateVpcRoutingProfile != nil {
+			previous.UpdateVpcRoutingProfile = nil
+		}
+		if c.BrowseRoutingProfiles != nil {
+			previous.BrowseRoutingProfiles = nil
+		}
+		if c.UpdateTenantRoutingProfile != nil {
+			previous.UpdateTenantRoutingProfile = nil
+		}
+		if !previous.IsEmpty() {
+			next.RoutingSiteOverrides[id] = previous
+		}
+	}
+	for id, site := range sites {
+		if !site.hasRoutingSettings() {
+			continue
+		}
+		next.RoutingSiteOverrides[id] = site.overlayRoutingSettings(next.RoutingSiteOverrides[id])
+	}
+	return next
+}
+
+func (c APITenantAccountSiteCapabilityUpdate) overlayRoutingSettings(current cdbm.TenantRoutingConfig) cdbm.TenantRoutingConfig {
+	return cdbm.TenantRoutingConfig{
+		ViewEffectiveRoutingProfile: cmp.Or(c.ViewEffectiveRoutingProfile, current.ViewEffectiveRoutingProfile),
+		CreateVpcRoutingProfile:     cmp.Or(c.CreateVpcRoutingProfile, current.CreateVpcRoutingProfile),
+		UpdateVpcRoutingProfile:     cmp.Or(c.UpdateVpcRoutingProfile, current.UpdateVpcRoutingProfile),
+		BrowseRoutingProfiles:       cmp.Or(c.BrowseRoutingProfiles, current.BrowseRoutingProfiles),
+		UpdateTenantRoutingProfile:  cmp.Or(c.UpdateTenantRoutingProfile, current.UpdateTenantRoutingProfile),
+	}
+}
+
+func (c APITenantAccountSiteCapabilityUpdate) hasRoutingSettings() bool {
+	return c.ViewEffectiveRoutingProfile != nil || c.CreateVpcRoutingProfile != nil ||
+		c.UpdateVpcRoutingProfile != nil || c.BrowseRoutingProfiles != nil || c.UpdateTenantRoutingProfile != nil
 }
 
 // APITenantAccountSiteCapabilitiesUpdateRequest is the replace payload for Provider Admin
@@ -141,7 +216,7 @@ func (caps APITenantAccountSiteCapabilitiesUpdateRequest) Validate() error {
 		if err != nil {
 			return validation.Errors{prefix: err}
 		}
-		if cap.TargetedInstanceCreation == nil && cap.CrossTenantInterfaceCreation == nil {
+		if cap.TargetedInstanceCreation == nil && cap.CrossTenantInterfaceCreation == nil && !cap.hasRoutingSettings() {
 			return validation.Errors{prefix: errors.New(validationErrorMissingCapability)}
 		}
 
@@ -179,11 +254,21 @@ func (caps APITenantAccountSiteCapabilitiesUpdateRequest) Validate() error {
 			continue
 		}
 		prefix := fmt.Sprintf("[%d]", i)
-		if cap.TargetedInstanceCreation != nil && accountCapability.TargetedInstanceCreation == nil {
-			return validation.Errors{prefix: fmt.Errorf("%s: targetedInstanceCreation", validationErrorCapabilityMissingDefault)}
-		}
-		if cap.CrossTenantInterfaceCreation != nil && accountCapability.CrossTenantInterfaceCreation == nil {
-			return validation.Errors{prefix: fmt.Errorf("%s: crossTenantInterfaceCreation", validationErrorCapabilityMissingDefault)}
+		for _, field := range []struct {
+			name                     string
+			override, accountDefault *bool
+		}{
+			{"targetedInstanceCreation", cap.TargetedInstanceCreation, accountCapability.TargetedInstanceCreation},
+			{"crossTenantInterfaceCreation", cap.CrossTenantInterfaceCreation, accountCapability.CrossTenantInterfaceCreation},
+			{"viewEffectiveRoutingProfile", cap.ViewEffectiveRoutingProfile, accountCapability.ViewEffectiveRoutingProfile},
+			{"createVpcRoutingProfile", cap.CreateVpcRoutingProfile, accountCapability.CreateVpcRoutingProfile},
+			{"updateVpcRoutingProfile", cap.UpdateVpcRoutingProfile, accountCapability.UpdateVpcRoutingProfile},
+			{"browseRoutingProfiles", cap.BrowseRoutingProfiles, accountCapability.BrowseRoutingProfiles},
+			{"updateTenantRoutingProfile", cap.UpdateTenantRoutingProfile, accountCapability.UpdateTenantRoutingProfile},
+		} {
+			if field.override != nil && field.accountDefault == nil {
+				return validation.Errors{prefix: fmt.Errorf("%s: %s", validationErrorCapabilityMissingDefault, field.name)}
+			}
 		}
 	}
 
@@ -226,7 +311,7 @@ type APITenantAccount struct {
 	Updated time.Time `json:"updated"`
 	// Deprecations is the list of deprecations for the TenantAccount
 	Deprecations []APIDeprecation `json:"deprecations,omitempty"`
-	// SiteCapabilities describes provider-scoped TargetedInstanceCreation settings
+	// SiteCapabilities describes effective account defaults and Site overrides.
 	SiteCapabilities []APITenantAccountSiteCapability `json:"siteCapabilities"`
 }
 
@@ -288,54 +373,82 @@ func NewAPITenantAccount(dbta *cdbm.TenantAccount, dbsds []cdbm.StatusDetail, al
 		apiTenantAccount.Deprecations = append(apiTenantAccount.Deprecations, NewAPIDeprecation(deprecation))
 	}
 
-	accountDefault := dbta.Config
-	caps := []APITenantAccountSiteCapability{
-		{
-			SiteIDs:                      []string{},
-			TargetedInstanceCreation:     accountDefault.TargetedInstanceCreation,
-			CrossTenantInterfaceCreation: accountDefault.CrossTenantInterfaceCreation,
-		},
+	// Group by effective values. Equal settings may come from distinct stored
+	// pointers or from falling back to the targeted Instance creation capability.
+	type capabilities struct {
+		TargetedInstanceCreation     bool
+		CrossTenantInterfaceCreation bool
+		cdbm.TenantRoutingPermissions
 	}
+	siteCapability := func(values capabilities, siteIDs []string) APITenantAccountSiteCapability {
+		return APITenantAccountSiteCapability{
+			SiteIDs:                      siteIDs,
+			TargetedInstanceCreation:     values.TargetedInstanceCreation,
+			CrossTenantInterfaceCreation: values.CrossTenantInterfaceCreation,
+			ViewEffectiveRoutingProfile:  values.ViewEffectiveRoutingProfile,
+			CreateVpcRoutingProfile:      values.CreateVpcRoutingProfile,
+			UpdateVpcRoutingProfile:      values.UpdateVpcRoutingProfile,
+			BrowseRoutingProfiles:        values.BrowseRoutingProfiles,
+			UpdateTenantRoutingProfile:   values.UpdateTenantRoutingProfile,
+		}
+	}
+	accountDefault := capabilities{
+		TargetedInstanceCreation:     dbta.Config.TargetedInstanceCreation,
+		CrossTenantInterfaceCreation: dbta.Config.CrossTenantInterfaceCreation,
+		TenantRoutingPermissions:     dbta.Config.RoutingPermissions(uuid.Nil, nil),
+	}
+	caps := []APITenantAccountSiteCapability{siteCapability(accountDefault, []string{})}
 
 	if dbta.TenantID != nil {
-		groupedSiteIDs := map[cdbm.TenantAccountConfig][]string{}
-
+		// Routing overrides are stored on the account, so an owned Site can
+		// have routing settings without having a TenantSite association.
+		siteConfigs := make(map[uuid.UUID]cdbm.TenantSiteConfig, len(dbta.Config.RoutingSiteOverrides))
+		for id := range dbta.Config.RoutingSiteOverrides {
+			siteConfigs[id] = cdbm.TenantSiteConfig{}
+		}
 		for _, ts := range tenantSites {
-			// Fail closed: a TenantSite with a missing Site relation cannot be
-			// confirmed to belong to this account's provider, so it is excluded.
 			if ts.Site == nil || ts.Site.InfrastructureProviderID != dbta.InfrastructureProviderID {
+				delete(siteConfigs, ts.SiteID)
 				continue
 			}
-			effective := accountDefault
-			if ts.Config.TargetedInstanceCreation != nil {
-				effective.TargetedInstanceCreation = *ts.Config.TargetedInstanceCreation
-			}
-			if ts.Config.CrossTenantInterfaceCreation != nil {
-				effective.CrossTenantInterfaceCreation = *ts.Config.CrossTenantInterfaceCreation
-			}
-			if effective == accountDefault {
-				continue
-			}
-
-			groupedSiteIDs[effective] = append(groupedSiteIDs[effective], ts.SiteID.String())
+			siteConfigs[ts.SiteID] = ts.Config
 		}
 
-		vectors := make([]cdbm.TenantAccountConfig, 0, len(groupedSiteIDs))
+		groupedSiteIDs := map[capabilities][]string{}
+		for id, site := range siteConfigs {
+			effective := accountDefault
+			if site.TargetedInstanceCreation != nil {
+				effective.TargetedInstanceCreation = *site.TargetedInstanceCreation
+			}
+			if site.CrossTenantInterfaceCreation != nil {
+				effective.CrossTenantInterfaceCreation = *site.CrossTenantInterfaceCreation
+			}
+			effective.TenantRoutingPermissions = dbta.Config.RoutingPermissions(id, &site)
+			if effective != accountDefault {
+				groupedSiteIDs[effective] = append(groupedSiteIDs[effective], id.String())
+			}
+		}
+
+		vectors := make([]capabilities, 0, len(groupedSiteIDs))
 		for vector := range groupedSiteIDs {
 			vectors = append(vectors, vector)
 		}
-		slices.SortFunc(vectors, func(a, b cdbm.TenantAccountConfig) int {
-			if a.TargetedInstanceCreation != b.TargetedInstanceCreation {
-				if !a.TargetedInstanceCreation {
+		slices.SortFunc(vectors, func(a, b capabilities) int {
+			for _, pair := range [][2]bool{
+				{a.TargetedInstanceCreation, b.TargetedInstanceCreation},
+				{a.CrossTenantInterfaceCreation, b.CrossTenantInterfaceCreation},
+				{a.ViewEffectiveRoutingProfile, b.ViewEffectiveRoutingProfile},
+				{a.CreateVpcRoutingProfile, b.CreateVpcRoutingProfile},
+				{a.UpdateVpcRoutingProfile, b.UpdateVpcRoutingProfile},
+				{a.BrowseRoutingProfiles, b.BrowseRoutingProfiles},
+				{a.UpdateTenantRoutingProfile, b.UpdateTenantRoutingProfile},
+			} {
+				if pair[0] != pair[1] {
+					if pair[0] {
+						return 1
+					}
 					return -1
 				}
-				return 1
-			}
-			if a.CrossTenantInterfaceCreation != b.CrossTenantInterfaceCreation {
-				if !a.CrossTenantInterfaceCreation {
-					return -1
-				}
-				return 1
 			}
 			return 0
 		})
@@ -343,11 +456,7 @@ func NewAPITenantAccount(dbta *cdbm.TenantAccount, dbsds []cdbm.StatusDetail, al
 		for _, vector := range vectors {
 			siteIDs := groupedSiteIDs[vector]
 			slices.Sort(siteIDs)
-			caps = append(caps, APITenantAccountSiteCapability{
-				SiteIDs:                      siteIDs,
-				TargetedInstanceCreation:     vector.TargetedInstanceCreation,
-				CrossTenantInterfaceCreation: vector.CrossTenantInterfaceCreation,
-			})
+			caps = append(caps, siteCapability(vector, siteIDs))
 		}
 	}
 

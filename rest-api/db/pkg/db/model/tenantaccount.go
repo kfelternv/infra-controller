@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"time"
@@ -110,11 +111,56 @@ var (
 	}
 )
 
+// TenantRoutingConfig stores independent routing settings in the flat account
+// and Site JSON objects. A missing value inherits, while false is an override.
+type TenantRoutingConfig struct {
+	ViewEffectiveRoutingProfile *bool `json:"viewEffectiveRoutingProfile,omitempty"`
+	CreateVpcRoutingProfile     *bool `json:"createVpcRoutingProfile,omitempty"`
+	UpdateVpcRoutingProfile     *bool `json:"updateVpcRoutingProfile,omitempty"`
+	BrowseRoutingProfiles       *bool `json:"browseRoutingProfiles,omitempty"`
+	UpdateTenantRoutingProfile  *bool `json:"updateTenantRoutingProfile,omitempty"`
+}
+
+// IsEmpty reports whether all routing settings are inherited.
+func (c TenantRoutingConfig) IsEmpty() bool {
+	return c == (TenantRoutingConfig{})
+}
+
+// TenantRoutingPermissions contains the resolved routing capabilities at a Site.
+type TenantRoutingPermissions struct {
+	ViewEffectiveRoutingProfile bool
+	CreateVpcRoutingProfile     bool
+	UpdateVpcRoutingProfile     bool
+	BrowseRoutingProfiles       bool
+	UpdateTenantRoutingProfile  bool
+}
+
+// RoutingPermissions resolves each Site setting independently. Accounts that
+// have never configured a setting retain the legacy permission at that Site.
+func (c TenantAccountConfig) RoutingPermissions(siteID uuid.UUID, site *TenantSiteConfig) TenantRoutingPermissions {
+	if site == nil {
+		site = &TenantSiteConfig{}
+	}
+	legacy := cmp.Or(site.TargetedInstanceCreation, &c.TargetedInstanceCreation)
+	override := c.RoutingSiteOverrides[siteID]
+	return TenantRoutingPermissions{
+		ViewEffectiveRoutingProfile: *cmp.Or(override.ViewEffectiveRoutingProfile, c.ViewEffectiveRoutingProfile, legacy),
+		CreateVpcRoutingProfile:     *cmp.Or(override.CreateVpcRoutingProfile, c.CreateVpcRoutingProfile, legacy),
+		UpdateVpcRoutingProfile:     *cmp.Or(override.UpdateVpcRoutingProfile, c.UpdateVpcRoutingProfile, legacy),
+		BrowseRoutingProfiles:       *cmp.Or(override.BrowseRoutingProfiles, c.BrowseRoutingProfiles, legacy),
+		UpdateTenantRoutingProfile:  *cmp.Or(override.UpdateTenantRoutingProfile, c.UpdateTenantRoutingProfile, legacy),
+	}
+}
+
 // TenantAccountConfig holds provider-scoped configuration for a TenantAccount.
 // Fields must stay flat so jsonb partial merge works.
 type TenantAccountConfig struct {
-	TargetedInstanceCreation     bool `json:"targetedInstanceCreation"`
-	CrossTenantInterfaceCreation bool `json:"crossTenantInterfaceCreation"`
+	TenantRoutingConfig
+	// A routing rule must not create a TenantSite association. A non-nil empty
+	// map replaces the last override in the partial JSON update.
+	RoutingSiteOverrides         map[uuid.UUID]TenantRoutingConfig `json:"routingSiteOverrides,omitzero"`
+	TargetedInstanceCreation     bool                              `json:"targetedInstanceCreation"`
+	CrossTenantInterfaceCreation bool                              `json:"crossTenantInterfaceCreation"`
 }
 
 // TenantAccount represents a tenant account - the relationship between a Tenant and an Infrastructure Provider

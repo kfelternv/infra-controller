@@ -330,8 +330,8 @@ type APIVpcCreateRequest struct {
 	// RoutingProfile specifies the routing profile for the VPC.
 	// This is only supported when `networkVirtualizationType` is `FNN`, or when
 	// `networkVirtualizationType` is omitted and the Site has native networking enabled.
-	// This requires the Tenant to have elevated privileges. The selected value must
-	// be one of the Site-configured profiles returned for the Tenant.
+	// Selecting a profile requires createVpcRoutingProfile at the Site. The name
+	// must be eligible for the Tenant, even when it cannot browse profiles.
 	RoutingProfile *string `json:"routingProfile"`
 	// RoutingProfileOverrides replaces selected properties from the VPC's named routing profile.
 	RoutingProfileOverrides *APIVpcRoutingProfileOverrides `json:"routingProfileOverrides"`
@@ -597,7 +597,7 @@ type APIVpc struct {
 	PowerResourceGroup *string `json:"powerResourceGroup"`
 	// RoutingProfileOverrides contains properties set directly on the VPC.
 	RoutingProfileOverrides *APIVpcRoutingProfileOverrides `json:"routingProfileOverrides"`
-	// EffectiveRoutingProfile is visible only to tenants with targeted instance creation permission for the Site.
+	// EffectiveRoutingProfile is visible only with viewEffectiveRoutingProfile at the Site.
 	EffectiveRoutingProfile *APIVpcEffectiveRoutingProfile `json:"effectiveRoutingProfile,omitempty"`
 	// RequestedVni is the explicitly requested VPC VNI at creation time _if_ one was requested.
 	RequestedVni *int `json:"requestedVni"`

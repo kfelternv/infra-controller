@@ -20,7 +20,7 @@ import (
 // checks if the TenantAccountSiteCapabilityUpdate type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &TenantAccountSiteCapabilityUpdate{}
 
-// TenantAccountSiteCapabilityUpdate Partial capability replacement entry.  An omitted or empty `siteIds` identifies the single required account-default entry. Every entry must provide at least one recognized capability. A Site entry may specify only capabilities present in the account-default entry.
+// TenantAccountSiteCapabilityUpdate Partial capability replacement entry.  An omitted or empty `siteIds` identifies the single required account-default entry. Every entry must provide at least one recognized capability. A Site entry may specify only capabilities present in the account-default entry.  For each routing permission, `false` disables it explicitly and `null` acts like omission. Supplying its account default replaces all Site overrides for that permission. Omit its account default to preserve the existing configuration. Viewing resolved settings, selecting a profile at creation, updating overrides, browsing profiles and changing the Tenant default are independent.
 type TenantAccountSiteCapabilityUpdate struct {
 	// Sites to configure. An omitted or empty array identifies the account-default entry. Each UUID may appear only once in the request and must identify a Site owned by the Tenant Account's Infrastructure Provider.
 	SiteIds []string `json:"siteIds,omitempty"`
@@ -28,6 +28,16 @@ type TenantAccountSiteCapabilityUpdate struct {
 	TargetedInstanceCreation *bool `json:"targetedInstanceCreation,omitempty"`
 	// Replacement value for cross-Tenant Interface creation.
 	CrossTenantInterfaceCreation *bool `json:"crossTenantInterfaceCreation,omitempty"`
+	// Set whether the Tenant may view the resolved routing settings on its VPCs when available, including in create and update responses.
+	ViewEffectiveRoutingProfile NullableBool `json:"viewEffectiveRoutingProfile,omitempty"`
+	// Set whether the Tenant may select a named profile or supply routing overrides when creating an FNN VPC.
+	CreateVpcRoutingProfile NullableBool `json:"createVpcRoutingProfile,omitempty"`
+	// Set whether the Tenant may replace or clear routing overrides on an existing FNN VPC.
+	UpdateVpcRoutingProfile NullableBool `json:"updateVpcRoutingProfile,omitempty"`
+	// Set whether the Tenant may list eligible alternative profiles and read their Site definitions within its access tier.
+	BrowseRoutingProfiles NullableBool `json:"browseRoutingProfiles,omitempty"`
+	// Set whether the Tenant may change its own default routing profile within its access tier.
+	UpdateTenantRoutingProfile NullableBool `json:"updateTenantRoutingProfile,omitempty"`
 }
 
 // NewTenantAccountSiteCapabilityUpdate instantiates a new TenantAccountSiteCapabilityUpdate object
@@ -143,6 +153,221 @@ func (o *TenantAccountSiteCapabilityUpdate) SetCrossTenantInterfaceCreation(v bo
 	o.CrossTenantInterfaceCreation = &v
 }
 
+// GetViewEffectiveRoutingProfile returns the ViewEffectiveRoutingProfile field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TenantAccountSiteCapabilityUpdate) GetViewEffectiveRoutingProfile() bool {
+	if o == nil || IsNil(o.ViewEffectiveRoutingProfile.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.ViewEffectiveRoutingProfile.Get()
+}
+
+// GetViewEffectiveRoutingProfileOk returns a tuple with the ViewEffectiveRoutingProfile field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TenantAccountSiteCapabilityUpdate) GetViewEffectiveRoutingProfileOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.ViewEffectiveRoutingProfile.Get(), o.ViewEffectiveRoutingProfile.IsSet()
+}
+
+// HasViewEffectiveRoutingProfile returns a boolean if a field has been set.
+func (o *TenantAccountSiteCapabilityUpdate) HasViewEffectiveRoutingProfile() bool {
+	if o != nil && o.ViewEffectiveRoutingProfile.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetViewEffectiveRoutingProfile gets a reference to the given NullableBool and assigns it to the ViewEffectiveRoutingProfile field.
+func (o *TenantAccountSiteCapabilityUpdate) SetViewEffectiveRoutingProfile(v bool) {
+	o.ViewEffectiveRoutingProfile.Set(&v)
+}
+
+// SetViewEffectiveRoutingProfileNil sets the value for ViewEffectiveRoutingProfile to be an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) SetViewEffectiveRoutingProfileNil() {
+	o.ViewEffectiveRoutingProfile.Set(nil)
+}
+
+// UnsetViewEffectiveRoutingProfile ensures that no value is present for ViewEffectiveRoutingProfile, not even an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) UnsetViewEffectiveRoutingProfile() {
+	o.ViewEffectiveRoutingProfile.Unset()
+}
+
+// GetCreateVpcRoutingProfile returns the CreateVpcRoutingProfile field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TenantAccountSiteCapabilityUpdate) GetCreateVpcRoutingProfile() bool {
+	if o == nil || IsNil(o.CreateVpcRoutingProfile.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.CreateVpcRoutingProfile.Get()
+}
+
+// GetCreateVpcRoutingProfileOk returns a tuple with the CreateVpcRoutingProfile field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TenantAccountSiteCapabilityUpdate) GetCreateVpcRoutingProfileOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.CreateVpcRoutingProfile.Get(), o.CreateVpcRoutingProfile.IsSet()
+}
+
+// HasCreateVpcRoutingProfile returns a boolean if a field has been set.
+func (o *TenantAccountSiteCapabilityUpdate) HasCreateVpcRoutingProfile() bool {
+	if o != nil && o.CreateVpcRoutingProfile.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetCreateVpcRoutingProfile gets a reference to the given NullableBool and assigns it to the CreateVpcRoutingProfile field.
+func (o *TenantAccountSiteCapabilityUpdate) SetCreateVpcRoutingProfile(v bool) {
+	o.CreateVpcRoutingProfile.Set(&v)
+}
+
+// SetCreateVpcRoutingProfileNil sets the value for CreateVpcRoutingProfile to be an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) SetCreateVpcRoutingProfileNil() {
+	o.CreateVpcRoutingProfile.Set(nil)
+}
+
+// UnsetCreateVpcRoutingProfile ensures that no value is present for CreateVpcRoutingProfile, not even an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) UnsetCreateVpcRoutingProfile() {
+	o.CreateVpcRoutingProfile.Unset()
+}
+
+// GetUpdateVpcRoutingProfile returns the UpdateVpcRoutingProfile field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TenantAccountSiteCapabilityUpdate) GetUpdateVpcRoutingProfile() bool {
+	if o == nil || IsNil(o.UpdateVpcRoutingProfile.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.UpdateVpcRoutingProfile.Get()
+}
+
+// GetUpdateVpcRoutingProfileOk returns a tuple with the UpdateVpcRoutingProfile field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TenantAccountSiteCapabilityUpdate) GetUpdateVpcRoutingProfileOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.UpdateVpcRoutingProfile.Get(), o.UpdateVpcRoutingProfile.IsSet()
+}
+
+// HasUpdateVpcRoutingProfile returns a boolean if a field has been set.
+func (o *TenantAccountSiteCapabilityUpdate) HasUpdateVpcRoutingProfile() bool {
+	if o != nil && o.UpdateVpcRoutingProfile.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetUpdateVpcRoutingProfile gets a reference to the given NullableBool and assigns it to the UpdateVpcRoutingProfile field.
+func (o *TenantAccountSiteCapabilityUpdate) SetUpdateVpcRoutingProfile(v bool) {
+	o.UpdateVpcRoutingProfile.Set(&v)
+}
+
+// SetUpdateVpcRoutingProfileNil sets the value for UpdateVpcRoutingProfile to be an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) SetUpdateVpcRoutingProfileNil() {
+	o.UpdateVpcRoutingProfile.Set(nil)
+}
+
+// UnsetUpdateVpcRoutingProfile ensures that no value is present for UpdateVpcRoutingProfile, not even an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) UnsetUpdateVpcRoutingProfile() {
+	o.UpdateVpcRoutingProfile.Unset()
+}
+
+// GetBrowseRoutingProfiles returns the BrowseRoutingProfiles field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TenantAccountSiteCapabilityUpdate) GetBrowseRoutingProfiles() bool {
+	if o == nil || IsNil(o.BrowseRoutingProfiles.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.BrowseRoutingProfiles.Get()
+}
+
+// GetBrowseRoutingProfilesOk returns a tuple with the BrowseRoutingProfiles field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TenantAccountSiteCapabilityUpdate) GetBrowseRoutingProfilesOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.BrowseRoutingProfiles.Get(), o.BrowseRoutingProfiles.IsSet()
+}
+
+// HasBrowseRoutingProfiles returns a boolean if a field has been set.
+func (o *TenantAccountSiteCapabilityUpdate) HasBrowseRoutingProfiles() bool {
+	if o != nil && o.BrowseRoutingProfiles.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetBrowseRoutingProfiles gets a reference to the given NullableBool and assigns it to the BrowseRoutingProfiles field.
+func (o *TenantAccountSiteCapabilityUpdate) SetBrowseRoutingProfiles(v bool) {
+	o.BrowseRoutingProfiles.Set(&v)
+}
+
+// SetBrowseRoutingProfilesNil sets the value for BrowseRoutingProfiles to be an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) SetBrowseRoutingProfilesNil() {
+	o.BrowseRoutingProfiles.Set(nil)
+}
+
+// UnsetBrowseRoutingProfiles ensures that no value is present for BrowseRoutingProfiles, not even an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) UnsetBrowseRoutingProfiles() {
+	o.BrowseRoutingProfiles.Unset()
+}
+
+// GetUpdateTenantRoutingProfile returns the UpdateTenantRoutingProfile field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TenantAccountSiteCapabilityUpdate) GetUpdateTenantRoutingProfile() bool {
+	if o == nil || IsNil(o.UpdateTenantRoutingProfile.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.UpdateTenantRoutingProfile.Get()
+}
+
+// GetUpdateTenantRoutingProfileOk returns a tuple with the UpdateTenantRoutingProfile field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TenantAccountSiteCapabilityUpdate) GetUpdateTenantRoutingProfileOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.UpdateTenantRoutingProfile.Get(), o.UpdateTenantRoutingProfile.IsSet()
+}
+
+// HasUpdateTenantRoutingProfile returns a boolean if a field has been set.
+func (o *TenantAccountSiteCapabilityUpdate) HasUpdateTenantRoutingProfile() bool {
+	if o != nil && o.UpdateTenantRoutingProfile.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetUpdateTenantRoutingProfile gets a reference to the given NullableBool and assigns it to the UpdateTenantRoutingProfile field.
+func (o *TenantAccountSiteCapabilityUpdate) SetUpdateTenantRoutingProfile(v bool) {
+	o.UpdateTenantRoutingProfile.Set(&v)
+}
+
+// SetUpdateTenantRoutingProfileNil sets the value for UpdateTenantRoutingProfile to be an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) SetUpdateTenantRoutingProfileNil() {
+	o.UpdateTenantRoutingProfile.Set(nil)
+}
+
+// UnsetUpdateTenantRoutingProfile ensures that no value is present for UpdateTenantRoutingProfile, not even an explicit nil
+func (o *TenantAccountSiteCapabilityUpdate) UnsetUpdateTenantRoutingProfile() {
+	o.UpdateTenantRoutingProfile.Unset()
+}
+
 func (o TenantAccountSiteCapabilityUpdate) MarshalJSON() ([]byte, error) {
 	toSerialize, err := o.ToMap()
 	if err != nil {
@@ -161,6 +386,21 @@ func (o TenantAccountSiteCapabilityUpdate) ToMap() (map[string]interface{}, erro
 	}
 	if !IsNil(o.CrossTenantInterfaceCreation) {
 		toSerialize["crossTenantInterfaceCreation"] = o.CrossTenantInterfaceCreation
+	}
+	if o.ViewEffectiveRoutingProfile.IsSet() {
+		toSerialize["viewEffectiveRoutingProfile"] = o.ViewEffectiveRoutingProfile.Get()
+	}
+	if o.CreateVpcRoutingProfile.IsSet() {
+		toSerialize["createVpcRoutingProfile"] = o.CreateVpcRoutingProfile.Get()
+	}
+	if o.UpdateVpcRoutingProfile.IsSet() {
+		toSerialize["updateVpcRoutingProfile"] = o.UpdateVpcRoutingProfile.Get()
+	}
+	if o.BrowseRoutingProfiles.IsSet() {
+		toSerialize["browseRoutingProfiles"] = o.BrowseRoutingProfiles.Get()
+	}
+	if o.UpdateTenantRoutingProfile.IsSet() {
+		toSerialize["updateTenantRoutingProfile"] = o.UpdateTenantRoutingProfile.Get()
 	}
 	return toSerialize, nil
 }

@@ -1234,3 +1234,53 @@ func TestTenantAccountSQLDAO_Delete(t *testing.T) {
 		})
 	}
 }
+
+func TestTenantAccountConfig_RoutingPermissions(t *testing.T) {
+	yes, no := true, false
+	siteID := uuid.New()
+	all := TenantRoutingPermissions{
+		ViewEffectiveRoutingProfile: true, CreateVpcRoutingProfile: true, UpdateVpcRoutingProfile: true,
+		BrowseRoutingProfiles: true, UpdateTenantRoutingProfile: true,
+	}
+	for _, tc := range []struct {
+		name           string
+		legacy         bool
+		legacyOverride *bool
+		defaults       TenantRoutingConfig
+		override       TenantRoutingConfig
+		want           TenantRoutingPermissions
+	}{
+		{name: "no defaults"},
+		{name: "legacy account", legacy: true, want: all},
+		{name: "legacy site grant", legacyOverride: &yes, want: all},
+		{name: "legacy site exclusion", legacy: true, legacyOverride: &no},
+		{
+			name: "explicit denial overrides account and legacy", legacy: true,
+			defaults: TenantRoutingConfig{ViewEffectiveRoutingProfile: &yes},
+			override: TenantRoutingConfig{ViewEffectiveRoutingProfile: &no},
+			want:     TenantRoutingPermissions{CreateVpcRoutingProfile: true, UpdateVpcRoutingProfile: true, BrowseRoutingProfiles: true, UpdateTenantRoutingProfile: true},
+		},
+		{
+			name:     "independent site and account grants without a site association",
+			defaults: TenantRoutingConfig{UpdateVpcRoutingProfile: &yes, UpdateTenantRoutingProfile: &yes},
+			override: TenantRoutingConfig{UpdateTenantRoutingProfile: &no, BrowseRoutingProfiles: &yes},
+			want:     TenantRoutingPermissions{UpdateVpcRoutingProfile: true, BrowseRoutingProfiles: true},
+		},
+		{
+			name: "explicit defaults take precedence over legacy site grant", legacyOverride: &yes,
+			defaults: TenantRoutingConfig{BrowseRoutingProfiles: &no, CreateVpcRoutingProfile: &no},
+			want:     TenantRoutingPermissions{ViewEffectiveRoutingProfile: true, UpdateVpcRoutingProfile: true, UpdateTenantRoutingProfile: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := TenantAccountConfig{TargetedInstanceCreation: tc.legacy, TenantRoutingConfig: tc.defaults,
+				RoutingSiteOverrides: map[uuid.UUID]TenantRoutingConfig{siteID: tc.override, uuid.New(): {CreateVpcRoutingProfile: &yes}},
+			}
+			var site *TenantSiteConfig
+			if tc.legacyOverride != nil {
+				site = &TenantSiteConfig{TargetedInstanceCreation: tc.legacyOverride}
+			}
+			assert.Equal(t, tc.want, account.RoutingPermissions(siteID, site))
+		})
+	}
+}

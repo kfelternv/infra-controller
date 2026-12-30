@@ -78,6 +78,19 @@ func TenantHasCrossTenantInterfaceCreation(ctx context.Context, tx *db.Tx, dbSes
 	return ta.Config.CrossTenantInterfaceCreation, nil
 }
 
+// GetTenantRoutingPermissions resolves the requesting Tenant's settings only
+// for a Ready account with the Provider that owns the requested Site.
+func GetTenantRoutingPermissions(ctx context.Context, tx *db.Tx, dbSession *db.Session, tenant *Tenant, siteID uuid.UUID) (TenantRoutingPermissions, error) {
+	if tenant == nil {
+		return TenantRoutingPermissions{}, nil
+	}
+	ta, siteConfig, err := readyTenantAccountForScope(ctx, tx, dbSession, tenant.ID, &TenantPrivilegeScope{SiteID: &siteID})
+	if err != nil || ta == nil {
+		return TenantRoutingPermissions{}, err
+	}
+	return ta.Config.RoutingPermissions(siteID, siteConfig), nil
+}
+
 // readyTenantAccountForScope resolves the Ready TenantAccount and optional
 // TenantSite configuration that own a provider- or Site-scoped capability.
 func readyTenantAccountForScope(ctx context.Context, tx *db.Tx, dbSession *db.Session, tenantID uuid.UUID, scope *TenantPrivilegeScope) (*TenantAccount, *TenantSiteConfig, error) {

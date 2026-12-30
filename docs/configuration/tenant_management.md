@@ -236,16 +236,13 @@ The accept request can fail for these other reasons:
 - Create an instance against a specific machine ID, or narrow placement with a machine label selector.
 - Set `isRepairTenant: true` when releasing an instance, which is what the repair tenant workflow requires.
 - Read a set of otherwise provider-only resources, including machines, machine health, SKUs, racks, trays, and expected machines, at the sites of a provider it holds a `Ready` tenant account with, wherever the capability is effective. A site override that disables it also removes these reads at that site.
-- Receive alternative VPC routing profiles from `tenant/current/routing-profile`.
-- Change its own routing profile at a Site to any other profile with an access tier that is numerically at or above that of the tenant's current default routing profile. See [Using the REST API](../manuals/vpc/vpc_routing_profiles.md#using-the-rest-api) in VPC Routing Profiles.
-- Read Site routing profile definitions through `site/routing-profile` for any profile with an access tier that is numerically at or above that of the tenant's current default routing profile.
+- View resolved VPC settings, select profiles at creation, update overrides, browse eligible profiles and change its own default where the Provider has not configured the corresponding [routing permission](#configuring-routing-permissions) separately.
 
 Attaching interfaces to another tenant's VPC is a separate capability. See
 [Granting Cross-Tenant Interface Creation](#granting-cross-tenant-interface-creation).
 
-A Provider Admin configures it per tenant account with the `siteCapabilities` field. This is
-the only supported way to grant it, and it applies to regular tenants as well as
-service-account orgs:
+A Provider Admin sets `targetedInstanceCreation` through the tenant account's
+`siteCapabilities` field for both regular tenants and service-account orgs.
 
 ```bash
 nicocli tenant-account update \
@@ -256,17 +253,17 @@ nicocli tenant-account update \
 #### Payload rules
 
 - Exactly one entry must have an empty or omitted `siteIds`. That entry sets the account-level default.
-- Any further entry lists site IDs that override the default. Each site must already be associated with the tenant, which happens when the tenant's first allocation at that site is created.
+- Any further entry lists site IDs that override the default. Each site must belong to the provider on the tenant account.
 - No site ID may appear in more than one entry.
-- Every entry must set at least one capability: `targetedInstanceCreation`, `crossTenantInterfaceCreation`, or both.
+- Every entry must set at least one capability. This can be `targetedInstanceCreation`, `crossTenantInterfaceCreation` or a [routing permission](#configuring-routing-permissions).
 - A site entry may only set capabilities that the account-default entry also sets.
 - The request must not also carry `tenantContactId`, which is the invitation-acceptance field. Sending both returns HTTP 400.
 
-Updates replace each capability on its own. For every capability set in the account-default
-entry, the default is replaced and any per-site override of that capability whose site ID is
-omitted from the payload is cleared. A capability left out of the account-default entry keeps
-its current default and site overrides. To leave the capability on everywhere except one
-site, send both entries together:
+Each capability supplied in the account-default entry replaces its default and all its
+site overrides. Include every override you want to keep for that capability. When
+several settings apply to one site, put them in the same entry. A capability omitted
+from the account-default entry keeps its existing default and site overrides.
+The following request enables targeted instance creation everywhere except one site.
 
 ```json
 {
@@ -301,6 +298,46 @@ Do not read `capabilities.targetedInstanceCreation` from `nicocli tenant current
 
 Use `nicocli tenant-account list` instead.
 </Warning>
+
+### Configuring Routing Permissions
+
+A Provider Admin can grant these permissions separately on a `Ready` tenant account.
+The usual role, ownership, site access and profile tier checks still apply.
+
+| Permission | What a Tenant Admin can do |
+|------------|----------------------------|
+| `viewEffectiveRoutingProfile` | See the last reported routing settings on the tenant's VPCs, including in create and update responses. |
+| `createVpcRoutingProfile` | Select an eligible profile or supply overrides when creating an FNN VPC. This does not create a site profile. |
+| `updateVpcRoutingProfile` | Replace or clear overrides on the tenant's existing FNN VPCs. |
+| `browseRoutingProfiles` | See alternative profile names and read site profile definitions at or above the numeric tier of the tenant's default. |
+| `updateTenantRoutingProfile` | Change the tenant's own default to a profile at or above its current numeric tier when it has no active FNN VPCs. |
+
+For each permission, the site override wins, followed by the explicit account default.
+If neither is set, the permission follows `targetedInstanceCreation` at that site.
+Existing accounts keep their behavior until you configure these permissions.
+An explicit `false` disables that permission even when targeted instance creation is enabled.
+A tenant that can browse profiles or change its own default can also check that
+default at the same site without an allocation. Neither permission grants general
+site access. Granting a routing permission does not grant access to specific machines.
+
+For example, send this body to `PATCH /v2/org/{org}/nico/tenant/account/{accountId}`
+to let a tenant see resolved settings at just one site. This replaces only the viewing
+permission. The tenant's other permissions stay unchanged.
+
+```json
+{
+  "siteCapabilities": [
+    {"siteIds": [], "viewEffectiveRoutingProfile": false},
+    {"siteIds": ["3fa85f64-5717-4562-b3fc-2c963f66afa6"], "viewEffectiveRoutingProfile": true}
+  ]
+}
+```
+
+Check `siteCapabilities` on the account after the update. The first entry contains
+the defaults. Later entries group sites with identical effective settings that differ
+from those defaults. The response shows effective values, so send only the permissions
+you intend to replace. See [VPC Routing Profiles](../manuals/vpc/vpc_routing_profiles.md#using-the-rest-api)
+for tier restrictions and examples.
 
 ### Granting Cross-Tenant Interface Creation
 
@@ -613,7 +650,7 @@ Prefixes or Subnets and instances.
 |------|----------|-------|
 | `--name` | yes | Unique within the tenant |
 | `--site-id` | yes | The site this VPC belongs to |
-| `--routing-profile` | no | One of `external`, `internal`, `privileged-internal` (REST API mapping); see core docs for semantics |
+| `--routing-profile` | no | Select an eligible site profile with `createVpcRoutingProfile`, or omit this flag to inherit the tenant default |
 | `--network-virtualization-type` | no | `FNN` for VPC Prefixes, `ETHERNET_VIRTUALIZER` for IPv4 Subnets, or `FLAT` for zero-DPU and NIC-mode hosts |
 | `--nv-link-logical-partition-id` | no | Attach to a specific NVLink partition (GB200/GB300/VR) |
 | `--vni` | no | Pin a specific VXLAN Network Identifier |
@@ -655,7 +692,7 @@ Verify the VPC reaches `Ready` status:
 nicocli vpc list --output table
 ```
 
-> **Routing profiles** govern which VPCs can exchange routes with which others. The REST API accepts `external`, `internal`, and `privileged-internal`; the underlying gRPC API supports any profile defined under `fnn.routing_profiles` in the API server config. For details, see [VPC Routing Profiles](../manuals/vpc/vpc_routing_profiles.md). For the full networking architecture (VRFs, VNI pools, BGP, deny prefixes), see [VPC Network Virtualization](../manuals/vpc/vpc_network_virtualization.md).
+> **Routing profiles** govern which VPCs can exchange routes with which others. The REST API translates the aliases `external`, `internal` and `privileged-internal` to their uppercase site names. Other configured names pass through unchanged. For details, see [VPC Routing Profiles](../manuals/vpc/vpc_routing_profiles.md). For the full networking architecture (VRFs, VNI pools, BGP, deny prefixes), see [VPC Network Virtualization](../manuals/vpc/vpc_network_virtualization.md).
 
 ### VPC Prefix Creation for FNN
 
@@ -1204,6 +1241,9 @@ All allocations should show `Registered` status.
 
 ### Step 7: Create an FNN VPC (Tenant Admin)
 
+This example requires `createVpcRoutingProfile` and access to the `internal` profile.
+Omit `--routing-profile internal` to use the tenant default.
+
 ```bash
 nicocli vpc create --name <n> --site-id <site-uuid> --routing-profile internal --network-virtualization-type FNN
 ```
@@ -1312,7 +1352,7 @@ Flag-first ordering -- always put flags before positional args.
 | Update constraint | `nicocli allocation constraint update --constraint-value N <alloc-id> <constraint-id>` | Provider Admin |
 | Delete allocation | `nicocli allocation delete <alloc-id>` | Provider Admin |
 | List instance types | `nicocli instance-type list` | Provider or Tenant Admin |
-| Create FNN VPC | `nicocli vpc create --name <n> --site-id <id> --routing-profile internal --network-virtualization-type FNN` | Tenant Admin |
+| Create FNN VPC | `nicocli vpc create --name <n> --site-id <id> --routing-profile internal --network-virtualization-type FNN` | Tenant Admin with `createVpcRoutingProfile` |
 | Create FNN VPC Prefix | `nicocli vpc-prefix create --name <n> --vpc-id <id> --ip-block-id <id> --prefix-length 28` | Tenant Admin |
 | Create Ethernet virtualizer IPv4 Subnet | `nicocli subnet create --name <n> --vpc-id <id> --ipv4block-id <id> --prefix-length 28` | Tenant Admin |
 | Create instance | `nicocli instance create --data-file <file>` (interfaces are array-typed) | Tenant Admin |

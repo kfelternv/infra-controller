@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog"
@@ -928,30 +930,8 @@ func (utah UpdateTenantAccountHandler) handleProviderSiteCapabilitiesUpdate(c ec
 
 		targetedInstanceCreationReplaced := accountCapability.TargetedInstanceCreation != nil
 		crossTenantInterfaceCreationReplaced := accountCapability.CrossTenantInterfaceCreation != nil
-		accountConfig := ta.Config
-		if targetedInstanceCreationReplaced {
-			accountConfig.TargetedInstanceCreation = *accountCapability.TargetedInstanceCreation
-		}
-		if crossTenantInterfaceCreationReplaced {
-			accountConfig.CrossTenantInterfaceCreation = *accountCapability.CrossTenantInterfaceCreation
-		}
-
-		_, derr = taDAO.Update(ctx, tx, cdbm.TenantAccountUpdateInput{
-			TenantAccountID: taID,
-			Config:          &accountConfig,
-		})
-		if derr != nil {
-			logger.Error().Err(derr).Msg("error updating TenantAccount config in DB")
-			return cutil.NewAPIError(http.StatusInternalServerError, "Failed to update Tenant Account capabilities", nil)
-		}
-
-		tsDAO := cdbm.NewTenantSiteDAO(utah.dbSession)
 		siteUpdates := map[uuid.UUID]model.APITenantAccountSiteCapabilityUpdate{}
-
 		for _, cap := range *apiRequest.SiteCapabilities {
-			if len(cap.SiteIDs) == 0 {
-				continue
-			}
 			for _, siteIDStr := range cap.SiteIDs {
 				siteID, perr := uuid.Parse(siteIDStr)
 				if perr != nil {
@@ -961,7 +941,39 @@ func (utah UpdateTenantAccountHandler) handleProviderSiteCapabilitiesUpdate(c ec
 			}
 		}
 
+		// Routing permissions are stored on the account. Check ownership even
+		// when no TenantSite exists or needs updating.
+		if len(siteUpdates) > 0 {
+			count, countErr := cdbm.NewSiteDAO(utah.dbSession).GetCount(ctx, tx, cdbm.SiteFilterInput{
+				SiteIDs:                   slices.Collect(maps.Keys(siteUpdates)),
+				InfrastructureProviderIDs: []uuid.UUID{ta.InfrastructureProviderID},
+			})
+			if countErr != nil {
+				logger.Error().Err(countErr).Msg("error verifying Site ownership for Tenant Account capabilities")
+				return cutil.NewAPIError(http.StatusInternalServerError, "Failed to verify Site ownership", nil)
+			}
+			if count != len(siteUpdates) {
+				return cutil.NewAPIError(http.StatusBadRequest, "Site is not owned by the Tenant Account Infrastructure Provider", nil)
+			}
+		}
+		accountConfig := accountCapability.ToTenantAccountConfig(ta.Config, siteUpdates)
+		_, derr = taDAO.Update(ctx, tx, cdbm.TenantAccountUpdateInput{
+			TenantAccountID: taID,
+			Config:          &accountConfig,
+		})
+		if derr != nil {
+			logger.Error().Err(derr).Msg("error updating TenantAccount config in DB")
+			return cutil.NewAPIError(http.StatusInternalServerError, "Failed to update Tenant Account capabilities", nil)
+		}
+		if !targetedInstanceCreationReplaced && !crossTenantInterfaceCreationReplaced {
+			return nil
+		}
+
+		tsDAO := cdbm.NewTenantSiteDAO(utah.dbSession)
 		for siteID, capability := range siteUpdates {
+			if capability.TargetedInstanceCreation == nil && capability.CrossTenantInterfaceCreation == nil {
+				continue
+			}
 			lockKey = fmt.Sprintf("%s-%s-%s", ta.InfrastructureProviderID, siteID, ta.TenantID)
 			derr = tx.TryAcquireAdvisoryLock(ctx, cdb.GetAdvisoryLockIDFromString(lockKey), nil)
 			if derr != nil {
